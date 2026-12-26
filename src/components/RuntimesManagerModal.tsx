@@ -4,11 +4,12 @@ import {
   Download,
   Trash2,
   CheckCircle2,
-  AlertTriangle,
   RefreshCw,
   HardDrive,
   Loader2,
   Zap,
+  Sparkles,
+  Lock,
   RotateCcw,
 } from 'lucide-react';
 import {
@@ -24,6 +25,7 @@ interface RuntimesManagerModalProps {
   open: boolean;
   packs: RuntimePackSpec[];
   installedMap: Record<string, InstalledRuntimeRecord>;
+  proAccess: boolean;
   manifestUrl: string;
   manifestLoading: boolean;
   manifestError: string | null;
@@ -32,6 +34,7 @@ interface RuntimesManagerModalProps {
   onRefreshManifest: () => void;
   onDownloadPack: (pack: RuntimePackSpec) => void;
   onDeletePack: (languageId: LanguageId) => void;
+  onRequestProUnlock: (languageId: LanguageId) => void;
   onClose: () => void;
 }
 
@@ -44,10 +47,17 @@ const BUILTIN_SUMMARY = [
   { ext: '.glsl', label: 'GLSL Shader' },
 ];
 
+const BUILTIN_PRO_SUMMARY: { id: LanguageId; ext: string; label: string }[] = [
+  { id: 'jsx', ext: '.jsx', label: 'React JSX' },
+  { id: 'react', ext: '.tsx', label: 'React TSX' },
+  { id: 'typescript', ext: '.ts', label: 'TypeScript' },
+];
+
 export function RuntimesManagerModal({
   open,
   packs,
   installedMap,
+  proAccess,
   manifestUrl,
   manifestLoading,
   manifestError,
@@ -56,6 +66,7 @@ export function RuntimesManagerModal({
   onRefreshManifest,
   onDownloadPack,
   onDeletePack,
+  onRequestProUnlock,
   onClose,
 }: RuntimesManagerModalProps) {
   const [urlDraft, setUrlDraft] = useState(manifestUrl);
@@ -77,8 +88,8 @@ export function RuntimesManagerModal({
 
   if (!open) return null;
 
-  const standardPacks = packs.filter((p) => p.tier === 'standard');
-  const experimentalPacks = packs.filter((p) => p.tier === 'experimental');
+  const freePacks = packs.filter((p) => p.tier === 'free');
+  const proPacks = packs.filter((p) => p.tier === 'pro');
 
   const installedList = Object.values(installedMap);
   const totalUsedBytes = installedList.reduce(
@@ -100,7 +111,7 @@ export function RuntimesManagerModal({
   const renderPackRow = (pack: RuntimePackSpec) => {
     const installed = installedMap[pack.id];
     const downloading = activeDownloads[pack.id];
-    const isExperimental = pack.tier === 'experimental';
+    const isPro = pack.tier === 'pro';
 
     return (
       <div
@@ -116,9 +127,9 @@ export function RuntimesManagerModal({
               <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400">
                 {pack.extension}
               </span>
-              {isExperimental && (
-                <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-amber-100 dark:bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-500/30">
-                  Experimental
+              {isPro && (
+                <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-blue-100 dark:bg-blue-500/15 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-500/30">
+                  Pro
                 </span>
               )}
               {installed && (
@@ -132,13 +143,6 @@ export function RuntimesManagerModal({
             <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
               {pack.description}
             </p>
-
-            {isExperimental && pack.ramWarning && (
-              <div className="flex items-start gap-1.5 text-[11px] text-amber-700 dark:text-amber-300">
-                <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
-                <span>{pack.ramWarning}</span>
-              </div>
-            )}
           </div>
 
           <div className="flex flex-col items-end gap-1.5 shrink-0">
@@ -159,6 +163,15 @@ export function RuntimesManagerModal({
               >
                 <Trash2 className="w-3.5 h-3.5" />
                 <span>Delete</span>
+              </button>
+            ) : isPro && !proAccess ? (
+              <button
+                type="button"
+                onClick={() => onRequestProUnlock(pack.id)}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-md border border-blue-200 dark:border-blue-500/40 bg-blue-50 dark:bg-blue-500/10 text-blue-700 dark:text-blue-300 hover:bg-blue-100 dark:hover:bg-blue-500/20 transition-colors cursor-pointer"
+              >
+                <Lock className="w-3.5 h-3.5" />
+                <span>Unlock Pro</span>
               </button>
             ) : (
               <button
@@ -284,9 +297,10 @@ export function RuntimesManagerModal({
               )}
             </div>
             <p className="text-[11px] text-slate-500 dark:text-slate-400">
-              Only <code className="font-mono">.wasm</code>,{' '}
-              <code className="font-mono">.js</code>, and{' '}
-              <code className="font-mono">.json</code> assets verified with SHA-256 checksums are saved locally—native binaries and path traversal entries are always blocked.
+              Zipped packs are verified with Web Crypto SHA-256 and extracted to offline IndexedDB storage. Only{' '}
+              <code className="font-mono">.wasm</code>, <code className="font-mono">.js</code>,{' '}
+              <code className="font-mono">.json</code>, and <code className="font-mono">python_stdlib.zip</code>{' '}
+              entries are allowed—native binaries and path traversal entries are always rejected.
             </p>
             {(urlError || manifestError) && (
               <p className="text-[11px] text-red-600 dark:text-red-400">
@@ -320,38 +334,72 @@ export function RuntimesManagerModal({
             </div>
           </div>
 
-          {/* Standard Packs Section */}
+          {/* Built-In Pro Languages Section (Bundled Instant) */}
+          <div className="space-y-2">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <div className="flex items-center gap-1.5">
+                <Sparkles className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
+                <h3 className="text-xs font-semibold text-slate-700 dark:text-slate-200 font-display">
+                  Built-In Pro Languages ({BUILTIN_PRO_SUMMARY.length})
+                </h3>
+                <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-blue-100 dark:bg-blue-500/15 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-500/30">
+                  Pro · Bundled
+                </span>
+              </div>
+              <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                {proAccess ? 'Instant · No download needed' : 'Requires Pro lifetime unlock'}
+              </span>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              {BUILTIN_PRO_SUMMARY.map((item) => (
+                <div
+                  key={item.id}
+                  className="px-3 py-2 rounded-lg border border-blue-200/80 dark:border-blue-900/60 bg-white dark:bg-slate-900/50 flex items-center justify-between gap-2 text-xs"
+                >
+                  <span className="font-medium text-slate-800 dark:text-slate-200 truncate">
+                    {item.label}
+                  </span>
+                  <span className="inline-flex items-center gap-1 font-mono text-[11px] text-blue-600 dark:text-blue-400 shrink-0">
+                    <span>{item.ext}</span>
+                    {!proAccess && <Lock className="w-3 h-3" />}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Free On-Demand Packs Section */}
           <div className="space-y-2">
             <div className="flex items-center justify-between">
               <h3 className="text-xs font-semibold text-slate-700 dark:text-slate-200 font-display">
-                Standard Packs ({standardPacks.length})
+                Free On-Demand Packs ({freePacks.length})
               </h3>
               <span className="text-[11px] text-slate-500 dark:text-slate-400">
                 Download once, run offline forever
               </span>
             </div>
             <div className="divide-y divide-slate-200 dark:divide-slate-800 rounded-lg border border-slate-200 dark:border-slate-800 overflow-hidden">
-              {standardPacks.map(renderPackRow)}
+              {freePacks.map(renderPackRow)}
             </div>
           </div>
 
-          {/* Experimental / High-Memory Packs Section */}
+          {/* Pro On-Demand Packs Section */}
           <div className="space-y-2">
             <div className="flex items-center justify-between gap-2 flex-wrap">
               <div className="flex items-center gap-2">
                 <h3 className="text-xs font-semibold text-slate-700 dark:text-slate-200 font-display">
-                  Experimental / High-Memory Packs ({experimentalPacks.length})
+                  Pro On-Demand Packs ({proPacks.length})
                 </h3>
-                <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-amber-100 dark:bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-500/30">
-                  Experimental
+                <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-blue-100 dark:bg-blue-500/15 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-500/30">
+                  Pro
                 </span>
               </div>
-              <span className="text-[11px] text-amber-700 dark:text-amber-400">
-                Higher RAM &amp; storage usage
+              <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                Lightweight WebAssembly &amp; JS packs
               </span>
             </div>
-            <div className="divide-y divide-slate-200 dark:divide-slate-800 rounded-lg border border-amber-200/80 dark:border-amber-900/50 overflow-hidden">
-              {experimentalPacks.map(renderPackRow)}
+            <div className="divide-y divide-slate-200 dark:divide-slate-800 rounded-lg border border-slate-200 dark:border-slate-800 overflow-hidden">
+              {proPacks.map(renderPackRow)}
             </div>
           </div>
         </div>

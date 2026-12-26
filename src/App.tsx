@@ -14,16 +14,16 @@ import {
   ChevronDown,
   PanelBottomOpen,
 } from 'lucide-react';
-import { CodeEditor, type CodeEditorHandle } from './components/CodeEditor';
+import { CodeEditor } from './components/CodeEditor';
 import { FileSidebar, type DiskSaveState } from './components/FileSidebar';
 import { ExecutionPanel, type PanelTab } from './components/ExecutionPanel';
 import { WebPreviewPanel, type PreviewTab } from './components/WebPreviewPanel';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { FolderPermissionModal } from './components/FolderPermissionModal';
-import { QuickSymbolBar } from './components/QuickSymbolBar';
 import { RuntimeDownloadModal } from './components/RuntimeDownloadModal';
 import { RuntimesManagerModal } from './components/RuntimesManagerModal';
 import { AboutPrivacyModal } from './components/AboutPrivacyModal';
+import { ProUnlockModal } from './components/ProUnlockModal';
 import {
   clearSavedFolderHandle,
   deleteFileFromFolder,
@@ -46,20 +46,45 @@ import {
   downloadAndInstallRuntimePack,
   fetchRuntimesManifest,
   getConfiguredManifestUrl,
-  getRuntimeTier,
+  isInstantBundledLanguage,
   loadInstalledRuntimes,
+  loadInstalledRuntimesFromIdb,
   setConfiguredManifestUrl,
   type InstalledRuntimeRecord,
   type RuntimePackSpec,
 } from './utils/runtimeManager';
-import { runJavaScriptLocally } from './utils/localJsRunner';
+import {
+  hasProAccess,
+  isProGatedLanguage,
+  loadProLifetimeUnlock,
+  saveProLifetimeUnlock,
+} from './utils/proEntitlement';
+import {
+  runJavaScriptLocally,
+  runJavaScriptTestsLocally,
+} from './utils/localJsRunner';
+import {
+  compileReactPreviewClientSide,
+  runTypeScriptLocally,
+  runTypeScriptTestsLocally,
+} from './utils/clientReactTsRunner';
+import {
+  runWasmPackInWorker,
+  runWasmPackTestsInWorker,
+} from './utils/clientWasmRunner';
+import {
+  exportWorkspaceAsZip,
+  loadLegacyLocalStorageWorkspace,
+  loadWorkspaceFromIdb,
+  saveWorkspaceToIdb,
+} from './utils/workspaceDb';
 import {
   BUILTIN_LANGUAGES,
-  STANDARD_LANGUAGES,
-  EXPERIMENTAL_LANGUAGES,
+  BUILTIN_PRO_LANGUAGES,
+  FREE_PACK_LANGUAGES,
+  PRO_PACK_LANGUAGES,
   LANGUAGE_MAP,
   STARTER_TEMPLATES,
-  createInitialFiles,
   getBlankTemplateForLanguage,
 } from './data/languages';
 import {
@@ -67,39 +92,20 @@ import {
   buildCssSrcDoc,
   buildGlslSrcDoc,
   buildHtmlSrcDoc,
-  buildReactSrcDoc,
   buildSvgSrcDoc,
   isPreviewLanguage,
 } from './utils/previewBuilder';
 import type {
-  BundlePreviewResponse,
   CodeFile,
   ExecutionResponse,
   LanguageId,
   PreviewConsoleEntry,
-  RuntimeInfo,
   StarterTemplate,
   TestCase,
 } from './shared/types';
 
-const STORAGE_FILES_KEY = 'codebench_files_v1';
-const STORAGE_ACTIVE_KEY = 'codebench_active_file_v1';
 const STORAGE_THEME_KEY = 'codebench_theme';
 const STORAGE_FONT_KEY = 'codebench_font_size';
-
-function loadSavedFiles(): CodeFile[] {
-  try {
-    const raw = localStorage.getItem(STORAGE_FILES_KEY);
-    if (!raw) return createInitialFiles();
-    const parsed = JSON.parse(raw);
-    if (Array.isArray(parsed) && parsed.length > 0) {
-      return parsed.filter((f: CodeFile) => Boolean(LANGUAGE_MAP[f.language]));
-    }
-  } catch {
-    // Fall back to starter files if storage is corrupted.
-  }
-  return createInitialFiles();
-}
 
 function swapFileExtension(filename: string, nextLang: LanguageId): string {
   const nextExt = LANGUAGE_MAP[nextLang].extension;
@@ -127,16 +133,10 @@ function makeUniqueFilename(desiredName: string, existingFiles: CodeFile[]): str
 }
 
 export default function App() {
-  const [files, setFiles] = useState<CodeFile[]>(loadSavedFiles);
-  const [activeFileId, setActiveFileId] = useState<string>(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_ACTIVE_KEY);
-      if (saved) return saved;
-    } catch {
-      // Ignore storage read errors.
-    }
-    return loadSavedFiles()[0].id;
-  });
+  const initialWorkspace = useMemo(() => loadLegacyLocalStorageWorkspace(), []);
+  const [files, setFiles] = useState<CodeFile[]>(initialWorkspace.files);
+  const [activeFileId, setActiveFileId] = useState<string>(initialWorkspace.activeFileId);
+  const [workspaceHydrated, setWorkspaceHydrated] = useState(false);
 
   const [theme, setTheme] = useState<'dark' | 'light'>(() => {
     try {
@@ -168,7 +168,6 @@ export default function App() {
   const [activePreviewTab, setActivePreviewTab] = useState<PreviewTab>('preview');
   const [autoRunPreview, setAutoRunPreview] = useState(true);
 
-  const [runtimes, setRuntimes] = useState<Record<string, RuntimeInfo>>({});
   const [result, setResult] = useState<ExecutionResponse | null>(null);
   const [networkError, setNetworkError] = useState<string | null>(null);
   const [isRunning, setIsRunning] = useState(false);
@@ -185,8 +184,9 @@ export default function App() {
   const [folderBusy, setFolderBusy] = useState(false);
   const [diskSaveState, setDiskSaveState] = useState<DiskSaveState>('idle');
 
-  // On-demand offline Runtime Packs Manager
+  // On-demand offline Runtime Packs Manager (IndexedDB)
   const [manifestUrl, setManifestUrl] = useState<string>(getConfiguredManifestUrl);
+  const [resolvedManifestUrl, setResolvedManifestUrl] = useState<string>(getConfiguredManifestUrl);
   const [manifestPacks, setManifestPacks] = useState<RuntimePackSpec[]>([]);
   const [manifestLoading, setManifestLoading] = useState(false);
   const [manifestError, setManifestError] = useState<string | null>(null);
@@ -198,6 +198,9 @@ export default function App() {
   >({});
   const [runtimesManagerOpen, setRuntimesManagerOpen] = useState(false);
   const [aboutPrivacyOpen, setAboutPrivacyOpen] = useState(false);
+  const [proLifetimeUnlocked, setProLifetimeUnlocked] = useState<boolean>(loadProLifetimeUnlock);
+  const [proUnlockPromptLang, setProUnlockPromptLang] = useState<LanguageId | null>(null);
+  const proAccess = hasProAccess(proLifetimeUnlocked);
   const [pendingDownload, setPendingDownload] = useState<{
     pack: RuntimePackSpec;
     runMode: 'single' | 'tests' | null;
@@ -217,7 +220,6 @@ export default function App() {
   const bundleAbortRef = useRef<AbortController | null>(null);
   const saveTimerRef = useRef<number | null>(null);
   const pendingDiskWriteRef = useRef<{ name: string; code: string } | null>(null);
-  const editorRef = useRef<CodeEditorHandle | null>(null);
   const workspaceRef = useRef<HTMLDivElement | null>(null);
   const langMenuRef = useRef<HTMLDivElement | null>(null);
   const draggingRef = useRef(false);
@@ -296,18 +298,32 @@ export default function App() {
     }
   }, [fontSize]);
 
-  // Persist files and active file selection (browser storage only when not synced to a local folder)
+  // Hydrate offline workspace and installed WASM packs from IndexedDB on startup
   useEffect(() => {
-    if (localFolderHandle) return;
-    try {
-      localStorage.setItem(STORAGE_FILES_KEY, JSON.stringify(files));
-      if (activeFile) {
-        localStorage.setItem(STORAGE_ACTIVE_KEY, activeFile.id);
+    let cancelled = false;
+    void loadWorkspaceFromIdb().then((saved) => {
+      if (cancelled) return;
+      if (saved) {
+        setFiles(saved.files);
+        setActiveFileId(saved.activeFileId);
       }
-    } catch {
-      // Ignore storage write errors.
-    }
-  }, [files, activeFile, localFolderHandle]);
+      setWorkspaceHydrated(true);
+    });
+    void loadInstalledRuntimesFromIdb().then((idbRuntimes) => {
+      if (!cancelled) {
+        setInstalledRuntimes(idbRuntimes);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Persist files and active file selection to IndexedDB (when not synced to a local folder)
+  useEffect(() => {
+    if (localFolderHandle || !workspaceHydrated || !activeFile) return;
+    void saveWorkspaceToIdb(files, activeFile.id);
+  }, [files, activeFile, localFolderHandle, workspaceHydrated]);
 
   const loadFilesFromTrustedFolder = useCallback(async (handle: LocalDirectoryHandle) => {
     const { files: diskFiles } = await readSupportedFilesFromFolder(handle);
@@ -484,22 +500,23 @@ export default function App() {
     setRememberedFolderHandle(null);
     setDiskSaveState('idle');
     setFolderModalOpen(false);
-    const restored = loadSavedFiles();
-    setFiles(restored);
-    setActiveFileId(restored[0].id);
+    const restored = (await loadWorkspaceFromIdb()) ?? loadLegacyLocalStorageWorkspace();
+    setFiles(restored.files);
+    setActiveFileId(restored.activeFileId);
     setResult(null);
     setNetworkError(null);
   };
 
-  // Load downloadable runtime packs from configurable manifest JSON URL
+  // Load downloadable runtime packs from configurable HTTPS manifest JSON URL (with local fallback)
   const refreshManifest = useCallback(
     async (targetUrl?: string) => {
       const urlToLoad = targetUrl ?? manifestUrl;
       setManifestLoading(true);
       setManifestError(null);
       try {
-        const manifest = await fetchRuntimesManifest(urlToLoad);
+        const { manifest, resolvedUrl } = await fetchRuntimesManifest(urlToLoad);
         setManifestPacks(manifest.packs);
+        setResolvedManifestUrl(resolvedUrl);
       } catch (err) {
         setManifestError((err as Error).message || 'Could not load runtime manifest.');
       } finally {
@@ -528,12 +545,12 @@ export default function App() {
       setDownloadModalError(null);
       setActiveDownloads((prev) => ({
         ...prev,
-        [pack.id]: { progress: 4, stage: 'Preparing runtime assets...' },
+        [pack.id]: { progress: 4, stage: 'Preparing runtime download...' },
       }));
       try {
         const record = await downloadAndInstallRuntimePack(
           pack,
-          manifestUrl,
+          resolvedManifestUrl,
           (progress, stage) => {
             setActiveDownloads((prev) => ({
               ...prev,
@@ -556,7 +573,7 @@ export default function App() {
         });
       }
     },
-    [manifestUrl],
+    [resolvedManifestUrl],
   );
 
   const handleDeleteRuntimePack = useCallback(async (languageId: LanguageId) => {
@@ -568,24 +585,7 @@ export default function App() {
     });
   }, []);
 
-  // Fetch live installed runtime versions from server
-  useEffect(() => {
-    fetch('/api/runtimes')
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data: { runtimes?: RuntimeInfo[] } | null) => {
-        if (!data?.runtimes) return;
-        const map: Record<string, RuntimeInfo> = {};
-        for (const rt of data.runtimes) {
-          map[rt.id] = rt;
-        }
-        setRuntimes(map);
-      })
-      .catch(() => {
-        // Keep default fallback labels if probe fails.
-      });
-  }, []);
-
-  // Build live preview document for Web & Game languages
+  // Build live preview document 100% client-side for Web, Game, and bundled React JSX/TSX
   const compileAndRenderPreview = useCallback(
     async (file: CodeFile, currentTheme: 'dark' | 'light') => {
       if (!isPreviewLanguage(file.language)) return;
@@ -601,31 +601,29 @@ export default function App() {
         setIsBundling(true);
 
         try {
-          const response = await fetch('/api/bundle-preview', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              language: file.language,
-              code: file.code,
-            }),
-            signal: controller.signal,
-          });
-          const data = (await response.json()) as BundlePreviewResponse & { error?: string };
+          const compiled = await compileReactPreviewClientSide(
+            file.language,
+            file.code,
+            currentTheme,
+          );
+          if (controller.signal.aborted) return;
 
-          if (!response.ok || data.error || !data.bundle) {
-            setBundleError(data.error || 'Failed to compile React preview.');
-            setBundleErrorLine(data.errorLine ?? null);
-            setBundleDurationMs(data.durationMs ?? null);
+          if (compiled.error || !compiled.srcDoc) {
+            setBundleError(compiled.error || 'Failed to compile React preview.');
+            setBundleErrorLine(compiled.errorLine ?? null);
+            setBundleDurationMs(compiled.durationMs ?? null);
           } else {
             setBundleError(null);
             setBundleErrorLine(null);
-            setBundleDurationMs(data.durationMs);
-            setPreviewSrcDoc(buildReactSrcDoc(data.bundle, currentTheme));
+            setBundleDurationMs(compiled.durationMs);
+            setPreviewSrcDoc(compiled.srcDoc);
             setPreviewRevision((r) => r + 1);
           }
         } catch (err) {
-          if ((err as Error).name !== 'AbortError') {
-            setBundleError('Could not reach the React bundler.');
+          if (!controller.signal.aborted) {
+            setBundleError(
+              (err as Error).message || 'Could not compile React preview offline.',
+            );
             setBundleErrorLine(null);
           }
         } finally {
@@ -671,9 +669,13 @@ export default function App() {
       return;
     }
 
-    // Do not auto-run React JSX/TSX until the user installs its runtime pack
-    const tier = getRuntimeTier(activeFile.language);
-    if (tier !== 'builtin' && !installedRuntimes[activeFile.language]) {
+    // Respect pro_lifetime_unlock (and ENABLE_LOCAL_PREVIEW_MODE) for Built-In Pro languages
+    if (isProGatedLanguage(activeFile.language) && !proAccess) {
+      return;
+    }
+
+    // Bundled instant languages (Built-In + Built-In Pro JSX/TSX/TS) run immediately without a download
+    if (!isInstantBundledLanguage(activeFile.language) && !installedRuntimes[activeFile.language]) {
       return;
     }
 
@@ -706,6 +708,7 @@ export default function App() {
     isDesktop,
     mobileRunnerOpen,
     installedRuntimes,
+    proAccess,
   ]);
 
   // Resizable split pane drag handlers
@@ -921,23 +924,6 @@ export default function App() {
         return;
       }
 
-      // Built-in instant JavaScript executes 100% locally in a network-isolated sandboxed iframe
-      if (file.language === 'javascript' && mode === 'single') {
-        abortRef.current?.abort();
-        setIsRunning(true);
-        setRunningMode('single');
-        setNetworkError(null);
-        setActivePanelTab('output');
-        try {
-          const localResult = await runJavaScriptLocally(file.code);
-          setResult(localResult);
-        } finally {
-          setIsRunning(false);
-          setRunningMode(null);
-        }
-        return;
-      }
-
       abortRef.current?.abort();
       const controller = new AbortController();
       abortRef.current = controller;
@@ -948,36 +934,42 @@ export default function App() {
       setActivePanelTab('output');
 
       try {
-        const payload =
-          mode === 'tests'
-            ? {
-                language: file.language,
-                code: file.code,
-                testCases: file.testCases,
-              }
-            : {
-                language: file.language,
-                code: file.code,
-                stdin: file.stdin,
-              };
+        let localResponse: ExecutionResponse;
 
-        const response = await fetch('/api/execute', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload),
-          signal: controller.signal,
-        });
-
-        const data = await response.json();
-        if (!response.ok) {
-          setNetworkError(data?.error || 'Execution request failed.');
-          setResult(null);
+        if (file.language === 'javascript') {
+          localResponse =
+            mode === 'tests'
+              ? await runJavaScriptTestsLocally(file.code, file.testCases)
+              : await runJavaScriptLocally(file.code, file.stdin);
+        } else if (file.language === 'typescript') {
+          localResponse =
+            mode === 'tests'
+              ? await runTypeScriptTestsLocally(file.code, file.testCases)
+              : await runTypeScriptLocally(file.code, file.stdin);
         } else {
-          setResult(data as ExecutionResponse);
+          // On-demand WASM/JS offline packs (.py, .sql, .lua, .pl, .awk) execute inside an isolated Web Worker
+          localResponse =
+            mode === 'tests'
+              ? await runWasmPackTestsInWorker(
+                  file.language,
+                  file.code,
+                  file.testCases,
+                  controller.signal,
+                )
+              : await runWasmPackInWorker(
+                  file.language,
+                  file.code,
+                  file.stdin,
+                  controller.signal,
+                );
+        }
+
+        if (!controller.signal.aborted) {
+          setResult(localResponse);
         }
       } catch (err) {
         if ((err as Error).name !== 'AbortError') {
-          setNetworkError('Could not reach the execution runner. Please try again.');
+          setNetworkError((err as Error).message || 'Local execution failed. Please try again.');
           setResult(null);
         }
       } finally {
@@ -991,17 +983,22 @@ export default function App() {
     [compileAndRenderPreview, theme, isDesktop, localFolderHandle, flushPendingDiskSave],
   );
 
-  const executeOnServer = useCallback(
+  const executeLocally = useCallback(
     async (mode: 'single' | 'tests') => {
       if (!activeFile) return;
 
-      const tier = getRuntimeTier(activeFile.language);
-      if (tier !== 'builtin' && !installedRuntimes[activeFile.language]) {
+      if (isProGatedLanguage(activeFile.language) && !proAccess) {
+        setProUnlockPromptLang(activeFile.language);
+        return;
+      }
+
+      if (!isInstantBundledLanguage(activeFile.language) && !installedRuntimes[activeFile.language]) {
         let pack = manifestPacks.find((p) => p.id === activeFile.language) ?? null;
         if (!pack) {
           try {
-            const manifest = await fetchRuntimesManifest(manifestUrl);
+            const { manifest, resolvedUrl } = await fetchRuntimesManifest(manifestUrl);
             setManifestPacks(manifest.packs);
+            setResolvedManifestUrl(resolvedUrl);
             pack = manifest.packs.find((p) => p.id === activeFile.language) ?? null;
           } catch {
             // Fall through if manifest is unreachable.
@@ -1016,7 +1013,7 @@ export default function App() {
 
       await runFileDirectly(activeFile, mode);
     },
-    [activeFile, installedRuntimes, manifestPacks, manifestUrl, runFileDirectly],
+    [activeFile, installedRuntimes, manifestPacks, manifestUrl, proAccess, runFileDirectly],
   );
 
   const handleConfirmPendingDownload = async () => {
@@ -1090,7 +1087,7 @@ export default function App() {
     : result?.compileErrorLine ?? result?.run?.errorLine ?? null;
   const lineCount = activeFile ? activeFile.code.split('\n').length : 0;
   const activeMeta = LANGUAGE_MAP[activeFile.language];
-  const runtimeVersion = runtimes[activeFile.language]?.version ?? activeMeta.defaultVersion;
+  const runtimeVersion = activeMeta.defaultVersion;
 
   return (
     <div className="fixed inset-0 w-full h-full max-w-full overflow-hidden flex flex-col bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100">
@@ -1107,7 +1104,7 @@ export default function App() {
             {mobileMenuOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
           </button>
           <span className="font-display text-[13px] sm:text-base font-bold tracking-tight text-slate-900 dark:text-white truncate">
-            Aki&apos;s CodeBench
+            PocketCode
           </span>
           <span className="hidden xl:inline text-slate-300 dark:text-slate-700 shrink-0" aria-hidden="true">
             /
@@ -1175,10 +1172,46 @@ export default function App() {
                 </div>
 
                 <div className="py-1">
-                  <div className="px-3 py-1 text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                    Standard Packs ({STANDARD_LANGUAGES.length})
+                  <div className="px-3 py-1 flex items-center justify-between text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                    <span>Built-In Pro Languages ({BUILTIN_PRO_LANGUAGES.length})</span>
+                    <span className="text-[10px] text-blue-600 dark:text-blue-400">Instant</span>
                   </div>
-                  {STANDARD_LANGUAGES.map((lang) => {
+                  {BUILTIN_PRO_LANGUAGES.map((lang) => {
+                    const isCurrent = activeFile.language === lang.id;
+                    return (
+                      <button
+                        key={lang.id}
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          handleSelectLanguage(lang.id);
+                          setLangMenuOpen(false);
+                        }}
+                        className={`w-full px-3 py-2 text-left flex items-center justify-between gap-2 text-xs transition-colors cursor-pointer ${
+                          isCurrent
+                            ? 'bg-blue-50 dark:bg-blue-500/10 text-blue-700 dark:text-blue-300 font-medium'
+                            : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'
+                        }`}
+                      >
+                        <span className="inline-flex items-center gap-1.5 min-w-0">
+                          <span className="truncate">{lang.label}</span>
+                          <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-blue-100 dark:bg-blue-500/15 text-blue-700 dark:text-blue-300 shrink-0">
+                            Pro
+                          </span>
+                        </span>
+                        <span className="font-mono text-[11px] text-emerald-600 dark:text-emerald-400 shrink-0">
+                          {lang.extension}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="py-1">
+                  <div className="px-3 py-1 text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                    Free On-Demand Packs ({FREE_PACK_LANGUAGES.length})
+                  </div>
+                  {FREE_PACK_LANGUAGES.map((lang) => {
                     const isCurrent = activeFile.language === lang.id;
                     const isInstalled = Boolean(installedRuntimes[lang.id]);
                     return (
@@ -1212,9 +1245,9 @@ export default function App() {
 
                 <div className="py-1">
                   <div className="px-3 py-1 flex items-center justify-between text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                    <span>Experimental / High-Memory ({EXPERIMENTAL_LANGUAGES.length})</span>
+                    <span>Pro On-Demand Packs ({PRO_PACK_LANGUAGES.length})</span>
                   </div>
-                  {EXPERIMENTAL_LANGUAGES.map((lang) => {
+                  {PRO_PACK_LANGUAGES.map((lang) => {
                     const isCurrent = activeFile.language === lang.id;
                     const isInstalled = Boolean(installedRuntimes[lang.id]);
                     return (
@@ -1234,8 +1267,8 @@ export default function App() {
                       >
                         <span className="inline-flex items-center gap-1.5 min-w-0">
                           <span className="truncate">{lang.label}</span>
-                          <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-amber-100 dark:bg-amber-500/15 text-amber-800 dark:text-amber-300 shrink-0">
-                            Experimental
+                          <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-blue-100 dark:bg-blue-500/15 text-blue-700 dark:text-blue-300 shrink-0">
+                            Pro
                           </span>
                         </span>
                         <span className="inline-flex items-center gap-1.5 font-mono text-[11px] text-slate-400 dark:text-slate-500 shrink-0">
@@ -1269,7 +1302,7 @@ export default function App() {
           ) : (
             <button
               type="button"
-              onClick={() => executeOnServer('single')}
+              onClick={() => executeLocally('single')}
               className="inline-flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-1.5 sm:py-2 text-xs font-semibold rounded-lg bg-blue-600 hover:bg-blue-500 text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               <Play className="w-3.5 h-3.5 fill-current" />
@@ -1293,13 +1326,14 @@ export default function App() {
             rememberedFolderName={rememberedFolderHandle?.name ?? null}
             diskSaveState={diskSaveState}
             installedRuntimeCount={Object.keys(installedRuntimes).length}
-            totalRuntimeCount={manifestPacks.length || 12}
+            totalRuntimeCount={manifestPacks.length || 5}
             onOpenRuntimesManager={() => setRuntimesManagerOpen(true)}
             onOpenAboutPrivacy={() => setAboutPrivacyOpen(true)}
             onRequestOpenFolder={handleOpenFolderModal}
             onRequestReconnectFolder={handleOpenReconnectModal}
             onRefreshFolder={handleRefreshFolder}
             onDisconnectFolder={handleDisconnectFolder}
+            onExportWorkspaceZip={() => exportWorkspaceAsZip(files)}
             onSelectFile={(id) => {
               void flushPendingDiskSave();
               setActiveFileId(id);
@@ -1327,7 +1361,7 @@ export default function App() {
               rememberedFolderName={rememberedFolderHandle?.name ?? null}
               diskSaveState={diskSaveState}
               installedRuntimeCount={Object.keys(installedRuntimes).length}
-              totalRuntimeCount={manifestPacks.length || 12}
+              totalRuntimeCount={manifestPacks.length || 5}
               onOpenRuntimesManager={() => {
                 setMobileMenuOpen(false);
                 setRuntimesManagerOpen(true);
@@ -1340,6 +1374,10 @@ export default function App() {
               onRequestReconnectFolder={handleOpenReconnectModal}
               onRefreshFolder={handleRefreshFolder}
               onDisconnectFolder={handleDisconnectFolder}
+              onExportWorkspaceZip={() => {
+                exportWorkspaceAsZip(files);
+                setMobileMenuOpen(false);
+              }}
               onSelectFile={(id) => {
                 void flushPendingDiskSave();
                 setActiveFileId(id);
@@ -1528,7 +1566,6 @@ export default function App() {
             {/* CodeMirror Surface */}
             <div className="flex-1 min-h-0 min-w-0 w-full overflow-hidden">
               <CodeEditor
-                ref={editorRef}
                 value={activeFile.code}
                 language={activeFile.language}
                 theme={theme}
@@ -1536,7 +1573,7 @@ export default function App() {
                 wordWrap={wordWrap}
                 errorLine={errorLine}
                 onChange={(nextCode) => updateActiveFile({ code: nextCode })}
-                onRun={() => executeOnServer('single')}
+                onRun={() => executeLocally('single')}
                 onSave={() => {
                   if (localFolderHandle) {
                     void flushPendingDiskSave({ name: activeFile.name, code: activeFile.code });
@@ -1544,11 +1581,6 @@ export default function App() {
                 }}
               />
             </div>
-
-            {/* Beginner Quick-Symbol Bar */}
-            <QuickSymbolBar
-              onInsertSymbol={(symbol) => editorRef.current?.insertText(symbol)}
-            />
           </main>
 
           {/* Desktop Resizable Divider & Side/Bottom Runner Pane */}
@@ -1596,8 +1628,8 @@ export default function App() {
                     networkError={networkError}
                     isRunning={isRunning}
                     runningMode={runningMode}
-                    onRunSingle={() => executeOnServer('single')}
-                    onRunTests={() => executeOnServer('tests')}
+                    onRunSingle={() => executeLocally('single')}
+                    onRunTests={() => executeLocally('tests')}
                     onClearOutput={() => {
                       setResult(null);
                       setNetworkError(null);
@@ -1680,8 +1712,8 @@ export default function App() {
                   networkError={networkError}
                   isRunning={isRunning}
                   runningMode={runningMode}
-                  onRunSingle={() => executeOnServer('single')}
-                  onRunTests={() => executeOnServer('tests')}
+                  onRunSingle={() => executeLocally('single')}
+                  onRunTests={() => executeLocally('tests')}
                   onClearOutput={() => {
                     setResult(null);
                     setNetworkError(null);
@@ -1734,6 +1766,7 @@ export default function App() {
         open={runtimesManagerOpen}
         packs={manifestPacks}
         installedMap={installedRuntimes}
+        proAccess={proAccess}
         manifestUrl={manifestUrl}
         manifestLoading={manifestLoading}
         manifestError={manifestError}
@@ -1742,7 +1775,23 @@ export default function App() {
         onRefreshManifest={() => void refreshManifest()}
         onDownloadPack={(pack) => void handleDownloadRuntimePack(pack)}
         onDeletePack={(langId) => void handleDeleteRuntimePack(langId)}
+        onRequestProUnlock={(langId) => {
+          setRuntimesManagerOpen(false);
+          setProUnlockPromptLang(langId);
+        }}
         onClose={() => setRuntimesManagerOpen(false)}
+      />
+
+      <ProUnlockModal
+        open={Boolean(proUnlockPromptLang)}
+        languageLabel={proUnlockPromptLang ? LANGUAGE_MAP[proUnlockPromptLang].label : 'Pro'}
+        languageExt={proUnlockPromptLang ? LANGUAGE_MAP[proUnlockPromptLang].extension : ''}
+        onUnlockPreview={() => {
+          saveProLifetimeUnlock(true);
+          setProLifetimeUnlocked(true);
+          setProUnlockPromptLang(null);
+        }}
+        onClose={() => setProUnlockPromptLang(null)}
       />
 
       <AboutPrivacyModal

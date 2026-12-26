@@ -31,9 +31,7 @@ import { html } from '@codemirror/lang-html';
 import { css } from '@codemirror/lang-css';
 import { sql, SQLite } from '@codemirror/lang-sql';
 import { lua } from '@codemirror/legacy-modes/mode/lua';
-import { shell } from '@codemirror/legacy-modes/mode/shell';
 import { perl } from '@codemirror/legacy-modes/mode/perl';
-import { gas } from '@codemirror/legacy-modes/mode/gas';
 import { tags } from '@lezer/highlight';
 import type { LanguageId } from '../shared/types';
 
@@ -97,21 +95,15 @@ function getLanguageExtension(language: LanguageId) {
       return html();
     case 'css':
       return css();
-    case 'cpp':
-    case 'c':
     case 'glsl':
       return cpp();
     case 'sql':
       return sql({ dialect: SQLite });
     case 'lua':
       return StreamLanguage.define(lua);
-    case 'bash':
-      return StreamLanguage.define(shell);
     case 'perl':
     case 'awk':
       return StreamLanguage.define(perl);
-    case 'asm':
-      return StreamLanguage.define(gas);
   }
 }
 

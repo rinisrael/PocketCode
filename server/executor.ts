@@ -27,14 +27,10 @@ export const SUPPORTED_LANGUAGES: ReadonlySet<LanguageId> = new Set([
   'python',
   'javascript',
   'typescript',
-  'cpp',
-  'c',
   'sql',
   'lua',
-  'bash',
   'perl',
   'awk',
-  'asm',
 ]);
 
 interface ProcessOutcome {
@@ -182,10 +178,6 @@ function extractErrorLine(language: LanguageId, stderr: string): number | null {
       const matches = [...stderr.matchAll(/File "main\.py", line (\d+)/g)];
       return matches.length > 0 ? parseNum(matches[matches.length - 1][1]) : null;
     }
-    case 'cpp':
-    case 'c':
-    case 'asm':
-      return parseNum(stderr.match(/main\.(?:cpp|c|s):(\d+):/)?.[1]);
     case 'javascript':
     case 'typescript':
       return parseNum(stderr.match(/main\.(?:mjs|js|ts):(\d+)/)?.[1]);
@@ -193,8 +185,6 @@ function extractErrorLine(language: LanguageId, stderr: string): number | null {
       return parseNum(stderr.match(/main\.sql:(\d+):/)?.[1]);
     case 'lua':
       return parseNum(stderr.match(/main\.lua:(\d+):/)?.[1]);
-    case 'bash':
-      return parseNum(stderr.match(/main\.sh:\s*line\s+(\d+):/)?.[1]);
     case 'perl':
       return parseNum(stderr.match(/at main\.pl line (\d+)/)?.[1]);
     case 'awk':
@@ -250,24 +240,6 @@ export async function executeCode(req: ExecutionRequest): Promise<ExecutionRespo
         runArgs = ['--no-warnings', '--max-old-space-size=128', sourceFilename];
         break;
       }
-      case 'cpp': {
-        sourceFilename = 'main.cpp';
-        const binaryPath = resolveContainedFile(tmpDir, 'program');
-        compileCommand = 'g++';
-        compileArgs = ['-std=c++17', '-O2', '-Wall', '-Wextra', sourceFilename, '-o', binaryPath];
-        runCommand = binaryPath;
-        runArgs = [];
-        break;
-      }
-      case 'c': {
-        sourceFilename = 'main.c';
-        const binaryPath = resolveContainedFile(tmpDir, 'program');
-        compileCommand = 'gcc';
-        compileArgs = ['-std=c11', '-O2', '-Wall', '-Wextra', sourceFilename, '-o', binaryPath, '-lm'];
-        runCommand = binaryPath;
-        runArgs = [];
-        break;
-      }
       case 'sql': {
         sourceFilename = 'main.sql';
         runCommand = 'python3';
@@ -280,12 +252,6 @@ export async function executeCode(req: ExecutionRequest): Promise<ExecutionRespo
         runArgs = ['--no-warnings', '--max-old-space-size=128', LUA_RUNNER_PATH, sourceFilename];
         break;
       }
-      case 'bash': {
-        sourceFilename = 'main.sh';
-        runCommand = 'bash';
-        runArgs = [sourceFilename];
-        break;
-      }
       case 'perl': {
         sourceFilename = 'main.pl';
         runCommand = 'perl';
@@ -296,15 +262,6 @@ export async function executeCode(req: ExecutionRequest): Promise<ExecutionRespo
         sourceFilename = 'main.awk';
         runCommand = 'awk';
         runArgs = ['-f', sourceFilename];
-        break;
-      }
-      case 'asm': {
-        sourceFilename = 'main.s';
-        const binaryPath = resolveContainedFile(tmpDir, 'program');
-        compileCommand = 'gcc';
-        compileArgs = ['-no-pie', sourceFilename, '-o', binaryPath];
-        runCommand = binaryPath;
-        runArgs = [];
         break;
       }
       default: {
@@ -441,13 +398,10 @@ let cachedRuntimes: RuntimeInfo[] | null = null;
 export async function getAvailableRuntimes(): Promise<RuntimeInfo[]> {
   if (cachedRuntimes) return cachedRuntimes;
 
-  const [pyVer, nodeVer, gppVer, gccVer, sqliteVer, bashVer, perlVer, awkVer] = await Promise.all([
+  const [pyVer, nodeVer, sqliteVer, perlVer, awkVer] = await Promise.all([
     probeVersion('python3', ['--version']),
     probeVersion('node', ['--version']),
-    probeVersion('g++', ['--version']),
-    probeVersion('gcc', ['--version']),
     probeVersion('python3', ['-c', 'import sqlite3; print(sqlite3.sqlite_version)']),
-    probeVersion('bash', ['--version']),
     probeVersion('perl', ['-e', 'print "$^V"']),
     probeVersion('awk', ['-W', 'version']),
   ]);
@@ -481,20 +435,6 @@ export async function getAvailableRuntimes(): Promise<RuntimeInfo[]> {
       available: Boolean(nodeVer),
     },
     {
-      id: 'cpp',
-      name: 'C++',
-      extension: '.cpp',
-      version: gppVer ? `C++17 · GCC ${parseSemver(gppVer) ?? ''}`.trim() : 'Unavailable',
-      available: Boolean(gppVer),
-    },
-    {
-      id: 'c',
-      name: 'C',
-      extension: '.c',
-      version: gccVer ? `C11 · GCC ${parseSemver(gccVer) ?? ''}`.trim() : 'Unavailable',
-      available: Boolean(gccVer),
-    },
-    {
       id: 'sql',
       name: 'SQL',
       extension: '.sql',
@@ -509,13 +449,6 @@ export async function getAvailableRuntimes(): Promise<RuntimeInfo[]> {
       available: Boolean(nodeVer),
     },
     {
-      id: 'bash',
-      name: 'Bash',
-      extension: '.sh',
-      version: bashVer ? `Bash ${parseSemver(bashVer) ?? ''}`.trim() : 'Unavailable',
-      available: Boolean(bashVer),
-    },
-    {
       id: 'perl',
       name: 'Perl',
       extension: '.pl',
@@ -528,13 +461,6 @@ export async function getAvailableRuntimes(): Promise<RuntimeInfo[]> {
       extension: '.awk',
       version: awkVer ? `mawk ${parseSemver(awkVer) ?? ''}`.trim() : 'Unavailable',
       available: Boolean(awkVer),
-    },
-    {
-      id: 'asm',
-      name: 'Assembly',
-      extension: '.s',
-      version: gccVer ? `x86-64 · GCC ${parseSemver(gccVer) ?? ''}`.trim() : 'Unavailable',
-      available: Boolean(gccVer),
     },
     {
       id: 'jsx',

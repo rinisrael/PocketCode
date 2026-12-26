@@ -76,14 +76,14 @@ export const LANGUAGES: LanguageMeta[] = [
     mode: 'preview',
   },
 
-  // Systems, Scripting & Data Languages (CLI Runner + Test Cases)
+  // Systems, Scripting & Data Languages (Offline Browser / WASM Runner + Test Cases)
   {
     id: 'python',
     label: 'Python',
     shortLabel: 'PY',
     extension: '.py',
     defaultFilename: 'main.py',
-    defaultVersion: 'Python 3',
+    defaultVersion: 'Python 3 · Offline WASM',
     mode: 'cli',
   },
   {
@@ -92,7 +92,7 @@ export const LANGUAGES: LanguageMeta[] = [
     shortLabel: 'JS',
     extension: '.js',
     defaultFilename: 'main.js',
-    defaultVersion: 'Node 22',
+    defaultVersion: 'Browser JS · Sandbox',
     mode: 'cli',
   },
   {
@@ -101,34 +101,16 @@ export const LANGUAGES: LanguageMeta[] = [
     shortLabel: 'TS',
     extension: '.ts',
     defaultFilename: 'main.ts',
-    defaultVersion: 'Node 22 TS',
-    mode: 'cli',
-  },
-  {
-    id: 'cpp',
-    label: 'C++',
-    shortLabel: 'C++',
-    extension: '.cpp',
-    defaultFilename: 'main.cpp',
-    defaultVersion: 'C++17',
-    mode: 'cli',
-  },
-  {
-    id: 'c',
-    label: 'C',
-    shortLabel: 'C',
-    extension: '.c',
-    defaultFilename: 'main.c',
-    defaultVersion: 'C11',
+    defaultVersion: 'Offline TS · Bundled',
     mode: 'cli',
   },
   {
     id: 'sql',
-    label: 'SQL',
+    label: 'SQLite 3',
     shortLabel: 'SQL',
     extension: '.sql',
     defaultFilename: 'query.sql',
-    defaultVersion: 'SQLite 3',
+    defaultVersion: 'SQLite 3 · Offline WASM',
     mode: 'cli',
   },
   {
@@ -137,16 +119,7 @@ export const LANGUAGES: LanguageMeta[] = [
     shortLabel: 'LUA',
     extension: '.lua',
     defaultFilename: 'main.lua',
-    defaultVersion: 'Lua 5.3',
-    mode: 'cli',
-  },
-  {
-    id: 'bash',
-    label: 'Bash',
-    shortLabel: 'SH',
-    extension: '.sh',
-    defaultFilename: 'script.sh',
-    defaultVersion: 'Bash 5',
+    defaultVersion: 'Lua 5.4 · Offline VM',
     mode: 'cli',
   },
   {
@@ -155,25 +128,16 @@ export const LANGUAGES: LanguageMeta[] = [
     shortLabel: 'PL',
     extension: '.pl',
     defaultFilename: 'main.pl',
-    defaultVersion: 'Perl 5',
+    defaultVersion: 'Perl 5 · Offline WASM',
     mode: 'cli',
   },
   {
     id: 'awk',
-    label: 'AWK',
+    label: 'GNU AWK',
     shortLabel: 'AWK',
     extension: '.awk',
     defaultFilename: 'filter.awk',
-    defaultVersion: 'mawk',
-    mode: 'cli',
-  },
-  {
-    id: 'asm',
-    label: 'Assembly',
-    shortLabel: 'ASM',
-    extension: '.s',
-    defaultFilename: 'main.s',
-    defaultVersion: 'x86-64 GAS',
+    defaultVersion: 'GNU AWK · Offline WASM',
     mode: 'cli',
   },
 ];
@@ -182,13 +146,15 @@ export const WEB_GAME_LANGUAGES = LANGUAGES.filter((l) => l.mode === 'preview');
 export const CLI_LANGUAGES = LANGUAGES.filter((l) => l.mode === 'cli');
 
 const BUILTIN_IDS = new Set<LanguageId>(['html', 'css', 'svg', 'javascript', 'canvas', 'glsl']);
-const EXPERIMENTAL_IDS = new Set<LanguageId>(['c', 'cpp', 'bash', 'asm']);
+const BUILTIN_PRO_IDS = new Set<LanguageId>(['jsx', 'react', 'typescript']);
+const FREE_PACK_IDS = new Set<LanguageId>(['python', 'sql']);
 
 export const BUILTIN_LANGUAGES = LANGUAGES.filter((l) => BUILTIN_IDS.has(l.id));
-export const STANDARD_LANGUAGES = LANGUAGES.filter(
-  (l) => !BUILTIN_IDS.has(l.id) && !EXPERIMENTAL_IDS.has(l.id),
+export const BUILTIN_PRO_LANGUAGES = LANGUAGES.filter((l) => BUILTIN_PRO_IDS.has(l.id));
+export const FREE_PACK_LANGUAGES = LANGUAGES.filter((l) => FREE_PACK_IDS.has(l.id));
+export const PRO_PACK_LANGUAGES = LANGUAGES.filter(
+  (l) => !BUILTIN_IDS.has(l.id) && !BUILTIN_PRO_IDS.has(l.id) && !FREE_PACK_IDS.has(l.id),
 );
-export const EXPERIMENTAL_LANGUAGES = LANGUAGES.filter((l) => EXPERIMENTAL_IDS.has(l.id));
 
 export const LANGUAGE_MAP: Record<LanguageId, LanguageMeta> = LANGUAGES.reduce(
   (acc, item) => {
@@ -1076,62 +1042,30 @@ void main() {
     testCases: [],
   },
   {
-    id: 'py-two-sum',
-    title: 'Two Sum Solver',
-    summary: 'Reads target and numbers from stdin and prints matching indices.',
+    id: 'py-fibonacci',
+    title: 'Fibonacci Bar Chart',
+    summary: 'Prints a visual bar chart of the Fibonacci sequence.',
     language: 'python',
-    filename: 'two_sum.py',
-    code: `import sys
+    filename: 'fibonacci.py',
+    code: `def draw_fibonacci(n):
+    a, b = 0, 1
+    print("=== Fibonacci Sequence ===")
+    for i in range(1, n + 1):
+        bar = "█" * a
+        print(f"Step {i}: {a:>2} | {bar}")
+        a, b = b, a + b
 
-
-def two_sum(nums: list[int], target: int) -> tuple[int, int] | None:
-    seen: dict[int, int] = {}
-    for index, value in enumerate(nums):
-        complement = target - value
-        if complement in seen:
-            return seen[complement], index
-        seen[value] = index
-    return None
-
-
-def main() -> None:
-    lines = [line.strip() for line in sys.stdin.read().splitlines() if line.strip()]
-    if len(lines) < 2:
-        nums = [2, 7, 11, 15]
-        target = 9
-    else:
-        target = int(lines[0])
-        nums = [int(x) for x in lines[1].split()]
-
-    result = two_sum(nums, target)
-    if result is None:
-        print("No solution")
-    else:
-        print(f"{result[0]} {result[1]}")
-
-
-if __name__ == "__main__":
-    main()
+draw_fibonacci(7)
+print("\\nStatus: Executed 100% Offline!")
 `,
-    stdin: `9\n2 7 11 15\n`,
+    stdin: '',
     testCases: [
       {
         id: 'tc-py-1',
-        name: 'Basic pair',
-        stdin: '9\n2 7 11 15\n',
-        expectedOutput: '0 1',
-      },
-      {
-        id: 'tc-py-2',
-        name: 'Negative values',
-        stdin: '-8\n-1 -2 -3 -4 -5\n',
-        expectedOutput: '2 4',
-      },
-      {
-        id: 'tc-py-3',
-        name: 'No matching pair',
-        stdin: '20\n1 4 6 8\n',
-        expectedOutput: 'No solution',
+        name: 'First 7 steps',
+        stdin: '',
+        expectedOutput:
+          '=== Fibonacci Sequence ===\nStep 1:  0 | \nStep 2:  1 | █\nStep 3:  1 | █\nStep 4:  2 | ██\nStep 5:  3 | ███\nStep 6:  5 | █████\nStep 7:  8 | ████████\n\nStatus: Executed 100% Offline!',
       },
     ],
   },
@@ -1243,109 +1177,6 @@ if (numbers.length === 0) {
     ],
   },
   {
-    id: 'cpp-sieve',
-    title: 'Prime Sieve (C++17)',
-    summary: 'Sieve of Eratosthenes counting primes up to N from stdin.',
-    language: 'cpp',
-    filename: 'prime_sieve.cpp',
-    code: `#include <iostream>
-#include <vector>
-
-int main() {
-    int limit = 50;
-    if (std::cin >> limit) {
-        // Read limit from stdin
-    }
-
-    if (limit < 2) {
-        std::cout << "Count: 0\\n";
-        return 0;
-    }
-
-    std::vector<bool> is_prime(limit + 1, true);
-    is_prime[0] = false;
-    is_prime[1] = false;
-
-    for (int p = 2; p * p <= limit; ++p) {
-        if (is_prime[p]) {
-            for (int m = p * p; m <= limit; m += p) {
-                is_prime[m] = false;
-            }
-        }
-    }
-
-    std::vector<int> primes;
-    for (int i = 2; i <= limit; ++i) {
-        if (is_prime[i]) primes.push_back(i);
-    }
-
-    std::cout << "Count: " << primes.size() << "\\n";
-    for (size_t i = 0; i < primes.size(); ++i) {
-        if (i > 0) std::cout << ' ';
-        std::cout << primes[i];
-    }
-    std::cout << "\\n";
-    return 0;
-}
-`,
-    stdin: `30\n`,
-    testCases: [
-      {
-        id: 'tc-cpp-1',
-        name: 'Primes up to 10',
-        stdin: '10\n',
-        expectedOutput: 'Count: 4\n2 3 5 7',
-      },
-      {
-        id: 'tc-cpp-2',
-        name: 'Primes up to 30',
-        stdin: '30\n',
-        expectedOutput: 'Count: 10\n2 3 5 7 11 13 17 19 23 29',
-      },
-    ],
-  },
-  {
-    id: 'c-fibonacci',
-    title: 'Fibonacci Sequence (C11)',
-    summary: 'Prints the first N Fibonacci numbers using 64-bit integers.',
-    language: 'c',
-    filename: 'fibonacci.c',
-    code: `#include <stdio.h>
-
-int main(void) {
-    int n = 10;
-    if (scanf("%d", &n) != 1) {
-        n = 10;
-    }
-
-    if (n <= 0) {
-        printf("Empty\\n");
-        return 0;
-    }
-
-    unsigned long long a = 0, b = 1;
-    for (int i = 0; i < n; i++) {
-        if (i > 0) printf(" ");
-        printf("%llu", a);
-        unsigned long long next = a + b;
-        a = b;
-        b = next;
-    }
-    printf("\\n");
-    return 0;
-}
-`,
-    stdin: `8\n`,
-    testCases: [
-      {
-        id: 'tc-c-1',
-        name: 'First 8 numbers',
-        stdin: '8\n',
-        expectedOutput: '0 1 1 2 3 5 8 13',
-      },
-    ],
-  },
-  {
     id: 'sql-sales',
     title: 'Sales Analytics (SQLite)',
     summary: 'Creates tables, inserts rows, and runs a grouped aggregation query.',
@@ -1419,37 +1250,6 @@ print(encode(input))
     ],
   },
   {
-    id: 'bash-log-summary',
-    title: 'Line & Sum Utility (Bash)',
-    summary: 'Reads numbers from stdin and computes count and total in Bash.',
-    language: 'bash',
-    filename: 'sum_lines.sh',
-    code: `#!/usr/bin/env bash
-set -euo pipefail
-
-sum=0
-count=0
-
-while read -r num; do
-  if [[ -n "$num" ]]; then
-    sum=$((sum + num))
-    count=$((count + 1))
-  fi
-done
-
-echo "count=$count sum=$sum"
-`,
-    stdin: `12\n8\n25\n5\n`,
-    testCases: [
-      {
-        id: 'tc-bash-1',
-        name: 'Four integers',
-        stdin: '12\n8\n25\n5\n',
-        expectedOutput: 'count=4 sum=50',
-      },
-    ],
-  },
-  {
     id: 'perl-palindrome',
     title: 'Palindrome Checker (Perl)',
     summary: 'Checks each stdin line for palindromes ignoring punctuation and case.',
@@ -1460,7 +1260,7 @@ use warnings;
 
 my @lines = <STDIN>;
 if (!@lines) {
-    @lines = ("A man, a plan, a canal: Panama\\n", "CodeBench\\n");
+    @lines = ("A man, a plan, a canal: Panama\\n", "PocketCode\\n");
 }
 
 for my $line (@lines) {
@@ -1510,61 +1310,16 @@ END {
       },
     ],
   },
-  {
-    id: 'asm-hello',
-    title: 'Sum Loop (x86-64 Assembly)',
-    summary: 'Computes the sum of 1..10 in registers and prints via printf.',
-    language: 'asm',
-    filename: 'sum_loop.s',
-    code: `.section .rodata
-fmt:
-    .asciz "Sum 1..10 = %ld\\n"
-
-.section .text
-.globl main
-main:
-    pushq %rbp
-    movq  %rsp, %rbp
-
-    xorq  %rax, %rax
-    movq  $1, %rcx
-loop_start:
-    cmpq  $10, %rcx
-    jg    loop_done
-    addq  %rcx, %rax
-    incq  %rcx
-    jmp   loop_start
-
-loop_done:
-    leaq  fmt(%rip), %rdi
-    movq  %rax, %rsi
-    xorl  %eax, %eax
-    call  printf
-
-    xorl  %eax, %eax
-    popq  %rbp
-    ret
-`,
-    stdin: '',
-    testCases: [
-      {
-        id: 'tc-asm-1',
-        name: 'Triangular sum 1..10',
-        stdin: '',
-        expectedOutput: 'Sum 1..10 = 55',
-      },
-    ],
-  },
 ];
 
 export function createInitialFiles(): CodeFile[] {
   const now = Date.now();
   const findTpl = (id: string) => STARTER_TEMPLATES.find((t) => t.id === id)!;
-  const py = findTpl('py-two-sum');
+  const py = findTpl('py-fibonacci');
   const jsx = findTpl('jsx-memory-game');
   const html = findTpl('html-brick-breaker');
   const canvas = findTpl('canvas-asteroid-dodger');
-  const cpp = findTpl('cpp-sieve');
+  const sql = findTpl('sql-sales');
 
   return [
     {
@@ -1604,12 +1359,12 @@ export function createInitialFiles(): CodeFile[] {
       updatedAt: now - 3000,
     },
     {
-      id: 'file-cpp-default',
-      name: cpp.filename,
-      language: 'cpp',
-      code: cpp.code,
-      stdin: cpp.stdin,
-      testCases: cpp.testCases,
+      id: 'file-sql-default',
+      name: sql.filename,
+      language: 'sql',
+      code: sql.code,
+      stdin: sql.stdin,
+      testCases: sql.testCases,
       updatedAt: now - 4000,
     },
   ];
@@ -1637,21 +1392,13 @@ export function getBlankTemplateForLanguage(language: LanguageId): string {
       return `function greet(name) {\n  return \`Hello from \${name}!\`;\n}\n\nconsole.log(greet('JavaScript'));\n`;
     case 'typescript':
       return `function greet(name: string): string {\n  return \`Hello from \${name}!\`;\n}\n\nconsole.log(greet('TypeScript'));\n`;
-    case 'cpp':
-      return `#include <iostream>\n\nint main() {\n    std::cout << "Hello from C++17!\\n";\n    return 0;\n}\n`;
-    case 'c':
-      return `#include <stdio.h>\n\nint main(void) {\n    printf("Hello from C11!\\n");\n    return 0;\n}\n`;
     case 'sql':
       return `SELECT 'Hello from SQLite!' AS greeting;\n`;
     case 'lua':
       return `local function greet(name)\n    return "Hello from " .. name .. "!"\nend\n\nprint(greet("Lua 5.3"))\n`;
-    case 'bash':
-      return `#!/usr/bin/env bash\necho "Hello from Bash!"\n`;
     case 'perl':
       return `use strict;\nuse warnings;\nprint "Hello from Perl!\\n";\n`;
     case 'awk':
       return `BEGIN {\n    print "Hello from AWK!"\n}\n`;
-    case 'asm':
-      return `.section .rodata\nmsg:\n    .asciz "Hello from x86-64 Assembly!\\n"\n\n.section .text\n.globl main\nmain:\n    pushq %rbp\n    movq  %rsp, %rbp\n    leaq  msg(%rip), %rdi\n    call  puts\n    xorl  %eax, %eax\n    popq  %rbp\n    ret\n`;
   }
 }

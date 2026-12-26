@@ -55,6 +55,10 @@ async function startServer() {
 
   app.use(express.json({ limit: '256kb' }));
 
+  app.get('/privacy', (_req, res) => {
+    res.redirect(302, '/privacy.html');
+  });
+
   app.get('/api/runtimes', async (_req, res) => {
     try {
       const runtimes = await getAvailableRuntimes();
@@ -272,7 +276,7 @@ export class ErrorOverlay extends HTMLElement {}
   }
 
   httpServer.listen(PORT, '0.0.0.0', () => {
-    console.log(`Aki's CodeBench listening on http://0.0.0.0:${PORT}`);
+    console.log(`PocketCode listening on http://0.0.0.0:${PORT}`);
   });
 }
 

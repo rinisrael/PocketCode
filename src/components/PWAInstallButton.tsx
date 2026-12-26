@@ -43,7 +43,7 @@ export function PWAInstallButton() {
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4">
             <div className="w-full max-w-sm rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-xl">
               <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100 font-display">
-                Install Aki&apos;s CodeBench on iOS
+                Install PocketCode on iOS
               </h3>
               <p className="mt-2 text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
                 1. Tap the <strong>Share</strong> button in Safari&apos;s toolbar.

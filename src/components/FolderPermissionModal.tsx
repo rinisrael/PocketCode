@@ -42,7 +42,7 @@ export function FolderPermissionModal({
   const blockedReason = !supported
     ? 'Local folder sync requires Chrome or Edge on desktop (or the installed Chrome Web App). Your files will continue saving safely in browser storage here.'
     : inIframe
-      ? 'Chrome blocks folder access inside embedded preview frames. Open the published Aki’s CodeBench URL in a regular Chrome tab or install it as a Chrome Web App to grant folder access.'
+      ? 'Chrome blocks folder access inside embedded preview frames. Open the published PocketCode URL in a regular Chrome tab or install it as a Chrome Web App to grant folder access.'
       : null;
 
   return (
@@ -89,7 +89,7 @@ export function FolderPermissionModal({
         <div className="p-5 space-y-4 text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
           {mode === 'reconnect' && rememberedFolderName ? (
             <p>
-              Aki&apos;s CodeBench remembers your trusted folder{' '}
+              PocketCode remembers your trusted folder{' '}
               <span className="font-mono font-semibold text-slate-900 dark:text-slate-100">
                 {rememberedFolderName}
               </span>
@@ -99,7 +99,7 @@ export function FolderPermissionModal({
             <p>
               Before selecting a folder on your computer, please review the permissions Chrome will request for{' '}
               <span className="font-semibold text-slate-900 dark:text-slate-100">
-                Aki&apos;s CodeBench
+                PocketCode
               </span>
               :
             </p>

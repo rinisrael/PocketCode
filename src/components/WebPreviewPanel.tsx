@@ -287,7 +287,7 @@ export function WebPreviewPanel({
             <iframe
               key={revision}
               ref={iframeRef}
-              title="Aki's CodeBench live preview"
+              title="PocketCode live preview"
               srcDoc={srcDoc}
               sandbox="allow-scripts allow-pointer-lock"
               className={`bg-white dark:bg-[#0b1120] border-0 ${frameWidthClass}`}

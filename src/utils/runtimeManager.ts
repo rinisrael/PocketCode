@@ -1,24 +1,21 @@
+import { unzipSync } from 'fflate';
 import type { LanguageId } from '../shared/types';
 
-export type RuntimeTier = 'builtin' | 'standard' | 'experimental';
-
-export interface RuntimeAssetSpec {
-  filename: string;
-  url: string;
-  bytes: number;
-  sha256: string;
-}
+export type RuntimeTier = 'builtin' | 'builtin-pro' | 'free' | 'pro';
 
 export interface RuntimePackSpec {
   id: LanguageId;
   name: string;
   extension: string;
-  tier: 'standard' | 'experimental';
+  tier: 'free' | 'pro';
   version: string;
   displaySizeBytes: number;
-  ramWarning?: string;
+  extractedBytes?: number;
   description: string;
-  assets: RuntimeAssetSpec[];
+  zipUrl: string;
+  zipBytes: number;
+  sha256: string;
+  contents?: string[];
 }
 
 export interface RuntimesManifest {
@@ -30,12 +27,13 @@ export interface RuntimesManifest {
 export interface InstalledRuntimeRecord {
   id: LanguageId;
   version: string;
-  tier: 'standard' | 'experimental';
+  tier: 'free' | 'pro';
   installedAt: number;
   storedBytes: number;
   displaySizeBytes: number;
   assetFilenames: string[];
   manifestUrl: string;
+  sha256: string;
 }
 
 export const BUILTIN_INSTANT_LANGUAGES: ReadonlySet<LanguageId> = new Set<LanguageId>([
@@ -47,47 +45,93 @@ export const BUILTIN_INSTANT_LANGUAGES: ReadonlySet<LanguageId> = new Set<Langua
   'glsl',
 ]);
 
-export const STANDARD_PACK_LANGUAGES: ReadonlySet<LanguageId> = new Set<LanguageId>([
+export const BUILTIN_PRO_LANGUAGES: ReadonlySet<LanguageId> = new Set<LanguageId>([
   'jsx',
   'react',
   'typescript',
+]);
+
+export const BUNDLED_REACT_TS_ASSETS = [
+  '/runtimes/react/babel.min.js',
+  '/runtimes/react/react.production.min.js',
+  '/runtimes/react/react-dom.production.min.js',
+] as const;
+
+export const FREE_PACK_LANGUAGES: ReadonlySet<LanguageId> = new Set<LanguageId>([
   'python',
   'sql',
+]);
+
+export const PRO_PACK_LANGUAGES: ReadonlySet<LanguageId> = new Set<LanguageId>([
   'lua',
   'perl',
   'awk',
 ]);
 
-export const EXPERIMENTAL_PACK_LANGUAGES: ReadonlySet<LanguageId> = new Set<LanguageId>([
-  'c',
-  'cpp',
-  'bash',
-  'asm',
+const SUPPORTED_PACK_LANGUAGES: ReadonlySet<string> = new Set([
+  ...FREE_PACK_LANGUAGES,
+  ...PRO_PACK_LANGUAGES,
 ]);
 
 export function getRuntimeTier(language: LanguageId): RuntimeTier {
   if (BUILTIN_INSTANT_LANGUAGES.has(language)) return 'builtin';
-  if (EXPERIMENTAL_PACK_LANGUAGES.has(language)) return 'experimental';
-  return 'standard';
+  if (BUILTIN_PRO_LANGUAGES.has(language)) return 'builtin-pro';
+  if (FREE_PACK_LANGUAGES.has(language)) return 'free';
+  return 'pro';
 }
 
-export const DEFAULT_MANIFEST_URL = '/runtimes-manifest.json';
+export function isInstantBundledLanguage(language: LanguageId): boolean {
+  const tier = getRuntimeTier(language);
+  return tier === 'builtin' || tier === 'builtin-pro';
+}
 
-const MANIFEST_URL_KEY = 'akis_codebench_manifest_url_v1';
-const INSTALLED_RUNTIMES_KEY = 'akis_codebench_installed_runtimes_v1';
-const RUNTIME_CACHE_NAME = 'akis-codebench-runtimes-v1';
+// Primary remote GitHub Releases manifest URL (with automatic offline local fallback)
+export const DEFAULT_MANIFEST_URL =
+  'https://github.com/rinisrael/PocketCode/releases/latest/download/runtimes-manifest.json';
+export const LOCAL_FALLBACK_MANIFEST_URL = '/runtimes-manifest.json';
 
-// Strict security policy: only .wasm, .js, and .json files are allowed (never native binaries or path traversal).
-const BLOCKED_BINARY_EXTENSIONS = ['.so', '.dex', '.apk', '.exe', '.dll', '.dylib', '.bin', '.elf'];
+const MANIFEST_URL_KEY = 'pocketcode_manifest_url_v2';
+const INSTALLED_RUNTIMES_KEY = 'pocketcode_installed_runtimes_v2';
+
+// IndexedDB storage for extracted offline WASM/JS runtime packs
+const RUNTIME_IDB_NAME = 'pocketcode_runtimes_idb_v1';
+const RUNTIME_IDB_VERSION = 1;
+const RUNTIME_PACKS_STORE = 'runtime_packs';
+
+// Strict security policy: ONLY .wasm, .js, .json, or python_stdlib.zip are allowed.
+// Native binaries (.so, .dex, .apk, .exe, .dll, .dylib, .bin, .elf) and Zip Slip path traversal are strictly rejected.
+const BLOCKED_BINARY_EXTENSIONS = [
+  '.so',
+  '.dex',
+  '.apk',
+  '.exe',
+  '.dll',
+  '.dylib',
+  '.bin',
+  '.elf',
+  '.sh',
+  '.bat',
+  '.cmd',
+];
 
 export function isAllowedRuntimeAssetFilename(filename: string): boolean {
   const trimmed = filename.trim();
-  if (!trimmed || trimmed.startsWith('.') || trimmed.includes('..') || /[\\/\0]/.test(trimmed)) {
+  if (
+    !trimmed ||
+    trimmed.startsWith('.') ||
+    trimmed.startsWith('/') ||
+    trimmed.startsWith('\\') ||
+    trimmed.includes('..') ||
+    /[\\/\0]/.test(trimmed)
+  ) {
     return false;
   }
   const lower = trimmed.toLowerCase();
   if (BLOCKED_BINARY_EXTENSIONS.some((ext) => lower.endsWith(ext))) {
     return false;
+  }
+  if (lower === 'python_stdlib.zip') {
+    return true;
   }
   return lower.endsWith('.wasm') || lower.endsWith('.js') || lower.endsWith('.json');
 }
@@ -100,6 +144,98 @@ async function computeSha256Hex(data: ArrayBuffer): Promise<string> {
   return Array.from(new Uint8Array(hashBuffer))
     .map((b) => b.toString(16).padStart(2, '0'))
     .join('');
+}
+
+function openRuntimeDb(): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    if (typeof indexedDB === 'undefined') {
+      reject(new Error('IndexedDB is unavailable in this browser context.'));
+      return;
+    }
+    const req = indexedDB.open(RUNTIME_IDB_NAME, RUNTIME_IDB_VERSION);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains(RUNTIME_PACKS_STORE)) {
+        db.createObjectStore(RUNTIME_PACKS_STORE, { keyPath: 'id' });
+      }
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error ?? new Error('Failed to open offline runtimes database.'));
+  });
+}
+
+interface StoredRuntimePackPayload {
+  id: LanguageId;
+  record: InstalledRuntimeRecord;
+  files: Record<string, Uint8Array>;
+}
+
+async function savePackToIdb(payload: StoredRuntimePackPayload): Promise<void> {
+  const db = await openRuntimeDb();
+  await new Promise<void>((resolve, reject) => {
+    const tx = db.transaction(RUNTIME_PACKS_STORE, 'readwrite');
+    tx.objectStore(RUNTIME_PACKS_STORE).put(payload);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error ?? new Error('Failed to save runtime pack to IndexedDB.'));
+  });
+  db.close();
+}
+
+export async function loadPackAssetsFromIdb(
+  language: LanguageId,
+): Promise<Record<string, Uint8Array> | null> {
+  try {
+    const db = await openRuntimeDb();
+    const record = await new Promise<StoredRuntimePackPayload | undefined>((resolve, reject) => {
+      const tx = db.transaction(RUNTIME_PACKS_STORE, 'readonly');
+      const req = tx.objectStore(RUNTIME_PACKS_STORE).get(language);
+      req.onsuccess = () => resolve(req.result as StoredRuntimePackPayload | undefined);
+      req.onerror = () => reject(req.error);
+    });
+    db.close();
+    if (!record || !record.files) return null;
+    return record.files;
+  } catch {
+    return null;
+  }
+}
+
+export async function loadInstalledRuntimesFromIdb(): Promise<Record<string, InstalledRuntimeRecord>> {
+  try {
+    const db = await openRuntimeDb();
+    const all = await new Promise<StoredRuntimePackPayload[]>((resolve, reject) => {
+      const tx = db.transaction(RUNTIME_PACKS_STORE, 'readonly');
+      const req = tx.objectStore(RUNTIME_PACKS_STORE).getAll();
+      req.onsuccess = () => resolve((req.result as StoredRuntimePackPayload[]) || []);
+      req.onerror = () => reject(req.error);
+    });
+    db.close();
+    const map: Record<string, InstalledRuntimeRecord> = {};
+    for (const item of all) {
+      if (item && item.id && SUPPORTED_PACK_LANGUAGES.has(item.id) && item.record) {
+        map[item.id] = item.record;
+      }
+    }
+    saveInstalledRuntimesIndex(map);
+    return map;
+  } catch {
+    return loadInstalledRuntimes();
+  }
+}
+
+async function deletePackFromIdb(language: LanguageId): Promise<void> {
+  try {
+    const db = await openRuntimeDb();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(RUNTIME_PACKS_STORE, 'readwrite');
+      tx.objectStore(RUNTIME_PACKS_STORE).delete(language);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+    db.close();
+  } catch {
+    // Ignore IDB deletion errors.
+  }
 }
 
 export function validateManifestUrl(rawUrl: string): { valid: boolean; normalized: string; error?: string } {
@@ -120,7 +256,11 @@ export function validateManifestUrl(rawUrl: string): { valid: boolean; normalize
     }
     return { valid: true, normalized: parsed.toString() };
   } catch {
-    return { valid: false, normalized: trimmed, error: 'Enter a valid HTTPS URL or relative path like /runtimes-manifest.json.' };
+    return {
+      valid: false,
+      normalized: trimmed,
+      error: 'Enter a valid HTTPS URL (e.g. https://github.com/...) or /runtimes-manifest.json.',
+    };
   }
 }
 
@@ -156,7 +296,13 @@ export function loadInstalledRuntimes(): Record<string, InstalledRuntimeRecord> 
     if (!raw) return {};
     const parsed = JSON.parse(raw);
     if (parsed && typeof parsed === 'object') {
-      return parsed as Record<string, InstalledRuntimeRecord>;
+      const cleaned: Record<string, InstalledRuntimeRecord> = {};
+      for (const [key, value] of Object.entries(parsed as Record<string, InstalledRuntimeRecord>)) {
+        if (SUPPORTED_PACK_LANGUAGES.has(key)) {
+          cleaned[key] = value;
+        }
+      }
+      return cleaned;
     }
   } catch {
     // Ignore corrupted storage.
@@ -164,7 +310,7 @@ export function loadInstalledRuntimes(): Record<string, InstalledRuntimeRecord> 
   return {};
 }
 
-function saveInstalledRuntimes(map: Record<string, InstalledRuntimeRecord>): void {
+function saveInstalledRuntimesIndex(map: Record<string, InstalledRuntimeRecord>): void {
   try {
     localStorage.setItem(INSTALLED_RUNTIMES_KEY, JSON.stringify(map));
   } catch {
@@ -178,160 +324,179 @@ export function formatBytes(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-export async function fetchRuntimesManifest(manifestUrl?: string): Promise<RuntimesManifest> {
+function parseManifestData(data: unknown): RuntimesManifest {
+  const obj = data as RuntimesManifest | null;
+  if (!obj || !Array.isArray(obj.packs)) {
+    throw new Error('Manifest JSON is missing a valid "packs" array.');
+  }
+  return {
+    schemaVersion: obj.schemaVersion ?? 2,
+    updatedAt: obj.updatedAt ?? new Date().toISOString(),
+    packs: obj.packs.filter(
+      (p) => SUPPORTED_PACK_LANGUAGES.has(p.id) && typeof p.zipUrl === 'string' && typeof p.sha256 === 'string',
+    ),
+  };
+}
+
+export async function fetchRuntimesManifest(
+  manifestUrl?: string,
+): Promise<{ manifest: RuntimesManifest; resolvedUrl: string }> {
   const url = manifestUrl ?? getConfiguredManifestUrl();
   const check = validateManifestUrl(url);
   if (!check.valid) {
     throw new Error(check.error || 'Invalid manifest URL.');
   }
 
-  const response = await fetch(check.normalized, { cache: 'no-cache' });
-  if (!response.ok) {
-    throw new Error(`Could not fetch manifest (HTTP ${response.status}).`);
+  try {
+    const response = await fetch(check.normalized, { cache: 'no-cache' });
+    if (response.ok) {
+      const data = await response.json();
+      return { manifest: parseManifestData(data), resolvedUrl: check.normalized };
+    }
+  } catch {
+    // Remote GitHub manifest may be unavailable offline or blocked by CORS — fall back cleanly to local manifest
   }
-  const data = (await response.json()) as RuntimesManifest;
-  if (!data || !Array.isArray(data.packs)) {
-    throw new Error('Manifest JSON is missing a valid "packs" array.');
+
+  if (check.normalized !== LOCAL_FALLBACK_MANIFEST_URL) {
+    const fallbackRes = await fetch(LOCAL_FALLBACK_MANIFEST_URL, { cache: 'no-cache' });
+    if (fallbackRes.ok) {
+      const data = await fallbackRes.json();
+      return { manifest: parseManifestData(data), resolvedUrl: LOCAL_FALLBACK_MANIFEST_URL };
+    }
   }
-  return data;
+
+  throw new Error('Could not load runtimes-manifest.json. Connect to the internet to fetch packs.');
 }
 
-function resolveAssetUrl(assetUrl: string, manifestUrl: string): string {
+function resolvePackZipUrl(zipUrl: string, resolvedManifestUrl: string): string {
   const base =
     typeof window !== 'undefined'
-      ? new URL(manifestUrl, window.location.origin).toString()
-      : manifestUrl;
-  const resolved = new URL(assetUrl, base);
+      ? new URL(resolvedManifestUrl, window.location.origin).toString()
+      : resolvedManifestUrl;
+  const resolved = new URL(zipUrl, base);
   if (resolved.protocol !== 'https:' && resolved.protocol !== 'http:') {
-    throw new Error(`Blocked unsafe asset protocol: ${resolved.protocol}`);
+    throw new Error(`Blocked unsafe runtime pack protocol: ${resolved.protocol}`);
   }
   return resolved.toString();
 }
 
 export async function downloadAndInstallRuntimePack(
   pack: RuntimePackSpec,
-  manifestUrl: string,
+  resolvedManifestUrl: string,
   onProgress: (percent: number, stageLabel: string) => void,
   signal?: AbortSignal,
 ): Promise<InstalledRuntimeRecord> {
-  // Enforce strict .wasm, .js, and .json allowlist — never allow native binaries or path traversal
-  const validAssets = pack.assets.filter((asset) => isAllowedRuntimeAssetFilename(asset.filename));
-  if (validAssets.length === 0 || validAssets.length !== pack.assets.length) {
+  const expectedSha = typeof pack.sha256 === 'string' ? pack.sha256.trim().toLowerCase() : '';
+  if (!/^[a-f0-9]{64}$/.test(expectedSha)) {
+    throw new Error(`Runtime pack ${pack.name} is missing a valid SHA-256 checksum in the manifest.`);
+  }
+
+  const downloadUrl = resolvePackZipUrl(pack.zipUrl, resolvedManifestUrl);
+  onProgress(6, `Downloading ${pack.name} pack...`);
+
+  let response: Response;
+  try {
+    response = await fetch(downloadUrl, { signal, cache: 'no-cache' });
+  } catch (err) {
+    if ((err as Error).name === 'AbortError') throw err;
+    // If remote pack download failed, try same-origin local pack path if available
+    const localUrl = resolvePackZipUrl(`/runtimes/${pack.id}-pack.zip`, LOCAL_FALLBACK_MANIFEST_URL);
+    response = await fetch(localUrl, { signal, cache: 'no-cache' });
+  }
+
+  if (!response.ok) {
+    throw new Error(`Failed to download ${pack.name} pack (HTTP ${response.status}).`);
+  }
+
+  const contentLengthHeader = response.headers.get('content-length');
+  const expectedLen = contentLengthHeader ? Number(contentLengthHeader) : pack.zipBytes;
+
+  let zipBytes: Uint8Array;
+  if (response.body) {
+    const reader = response.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let received = 0;
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (value) {
+        chunks.push(value);
+        received += value.byteLength;
+        if (expectedLen > 0) {
+          const frac = Math.min(1, received / expectedLen);
+          onProgress(8 + Math.round(frac * 58), `Downloading ${pack.name} (${formatBytes(received)})...`);
+        }
+      }
+    }
+    zipBytes = new Uint8Array(received);
+    let offset = 0;
+    for (const chunk of chunks) {
+      zipBytes.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+  } else {
+    zipBytes = new Uint8Array(await response.arrayBuffer());
+  }
+
+  if (signal?.aborted) {
+    throw new DOMException('Download canceled', 'AbortError');
+  }
+
+  // 1. Verify SHA-256 checksum of the zipped archive before extraction
+  onProgress(70, 'Verifying SHA-256 checksum...');
+  const arrayBufferCopy = new ArrayBuffer(zipBytes.byteLength);
+  new Uint8Array(arrayBufferCopy).set(zipBytes);
+  const actualSha = await computeSha256Hex(arrayBufferCopy);
+  if (actualSha !== expectedSha) {
     throw new Error(
-      'Security policy blocked this pack: only .wasm, .js, and .json assets are allowed (native binaries and path traversal are rejected).',
+      `SHA-256 checksum mismatch for ${pack.name}. Expected ${expectedSha.slice(0, 12)}…, got ${actualSha.slice(0, 12)}…. Rejected for security.`,
     );
   }
 
-  const cache = typeof caches !== 'undefined' ? await caches.open(RUNTIME_CACHE_NAME) : null;
-  let storedBytes = 0;
-  const savedFilenames: string[] = [];
-
-  for (let i = 0; i < validAssets.length; i += 1) {
-    if (signal?.aborted) {
-      throw new DOMException('Download canceled', 'AbortError');
-    }
-
-    const asset = validAssets[i];
-    const expectedSha = typeof asset.sha256 === 'string' ? asset.sha256.trim().toLowerCase() : '';
-    if (!/^[a-f0-9]{64}$/.test(expectedSha)) {
-      throw new Error(`Asset ${asset.filename} is missing a valid SHA-256 checksum in the manifest.`);
-    }
-
-    const assetUrl = resolveAssetUrl(asset.url, manifestUrl);
-    const stepBase = Math.round((i / validAssets.length) * 90);
-    const stepSpan = Math.round(90 / validAssets.length);
-
-    onProgress(stepBase + 5, `Fetching ${asset.filename}...`);
-
-    const response = await fetch(assetUrl, { signal, cache: 'no-cache' });
-    if (!response.ok) {
-      throw new Error(`Failed to download ${asset.filename} (HTTP ${response.status}).`);
-    }
-
-    const contentLengthHeader = response.headers.get('content-length');
-    const expectedLen = contentLengthHeader ? Number(contentLengthHeader) : asset.bytes;
-
-    let buffer: Uint8Array;
-    if (response.body) {
-      const reader = response.body.getReader();
-      const chunks: Uint8Array[] = [];
-      let received = 0;
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        if (value) {
-          chunks.push(value);
-          received += value.byteLength;
-          if (expectedLen > 0) {
-            const frac = Math.min(1, received / expectedLen);
-            onProgress(stepBase + Math.round(frac * stepSpan * 0.8), `Downloading ${asset.filename}...`);
-          }
-        }
-      }
-      buffer = new Uint8Array(received);
-      let offset = 0;
-      for (const chunk of chunks) {
-        buffer.set(chunk, offset);
-        offset += chunk.byteLength;
-      }
-    } else {
-      const ab = await response.arrayBuffer();
-      buffer = new Uint8Array(ab);
-    }
-
-    // Verify WebAssembly magic header (\0asm) on .wasm assets
-    if (asset.filename.toLowerCase().endsWith('.wasm')) {
-      if (
-        buffer.byteLength < 8 ||
-        buffer[0] !== 0x00 ||
-        buffer[1] !== 0x61 ||
-        buffer[2] !== 0x73 ||
-        buffer[3] !== 0x6d
-      ) {
-        throw new Error(`Asset ${asset.filename} is not a valid WebAssembly (.wasm) binary.`);
-      }
-    }
-
-    const arrayBufferCopy = new ArrayBuffer(buffer.byteLength);
-    new Uint8Array(arrayBufferCopy).set(buffer);
-
-    // Verify SHA-256 checksum before saving to local offline storage
-    onProgress(stepBase + Math.round(stepSpan * 0.9), `Verifying SHA-256 for ${asset.filename}...`);
-    const actualSha = await computeSha256Hex(arrayBufferCopy);
-    if (actualSha !== expectedSha) {
-      throw new Error(
-        `SHA-256 checksum mismatch for ${asset.filename}. Download rejected for security.`,
-      );
-    }
-
-    storedBytes += buffer.byteLength;
-    savedFilenames.push(asset.filename);
-
-    if (cache) {
-      const cacheKey = `/__local_runtimes__/${pack.id}/${asset.filename}`;
-      const lowerName = asset.filename.toLowerCase();
-      const mimeType = lowerName.endsWith('.wasm')
-        ? 'application/wasm'
-        : lowerName.endsWith('.json')
-          ? 'application/json; charset=utf-8'
-          : 'application/javascript; charset=utf-8';
-      await cache.put(
-        cacheKey,
-        new Response(arrayBufferCopy, {
-          headers: {
-            'Content-Type': mimeType,
-            'X-Runtime-Pack': pack.id,
-            'X-Asset-Sha256': actualSha,
-          },
-        }),
-      );
-    }
-
-    onProgress(stepBase + stepSpan, `SHA-256 verified: ${asset.filename}`);
+  // 2. Extract zip entries in memory with strict Zip Slip & file-type validation
+  onProgress(82, 'Extracting and validating runtime assets...');
+  let extractedMap: Record<string, Uint8Array>;
+  try {
+    extractedMap = unzipSync(zipBytes);
+  } catch {
+    throw new Error(`Archive for ${pack.name} is corrupted and could not be unzipped.`);
   }
 
-  onProgress(100, 'Ready for offline use');
+  const validatedFiles: Record<string, Uint8Array> = {};
+  let storedBytes = 0;
 
+  for (const [entryName, entryData] of Object.entries(extractedMap)) {
+    // Reject Zip Slip path traversal, subdirectories, native binaries, or unsupported extensions
+    if (!isAllowedRuntimeAssetFilename(entryName)) {
+      throw new Error(
+        `Security policy blocked "${entryName}": only .wasm, .js, .json, and python_stdlib.zip entries are permitted (no native binaries or path traversal).`,
+      );
+    }
+
+    // Verify WebAssembly magic header (\0asm) for every .wasm entry
+    if (entryName.toLowerCase().endsWith('.wasm')) {
+      if (
+        entryData.byteLength < 8 ||
+        entryData[0] !== 0x00 ||
+        entryData[1] !== 0x61 ||
+        entryData[2] !== 0x73 ||
+        entryData[3] !== 0x6d
+      ) {
+        throw new Error(`Asset "${entryName}" failed WebAssembly (.wasm) binary header verification.`);
+      }
+    }
+
+    validatedFiles[entryName] = entryData;
+    storedBytes += entryData.byteLength;
+  }
+
+  const savedFilenames = Object.keys(validatedFiles);
+  if (savedFilenames.length === 0) {
+    throw new Error(`Runtime pack ${pack.name} contained no valid assets.`);
+  }
+
+  // 3. Persist extracted assets permanently in IndexedDB for 100% offline execution
+  onProgress(92, 'Saving verified pack to offline storage...');
   const record: InstalledRuntimeRecord = {
     id: pack.id,
     version: pack.version,
@@ -340,39 +505,27 @@ export async function downloadAndInstallRuntimePack(
     storedBytes,
     displaySizeBytes: pack.displaySizeBytes,
     assetFilenames: savedFilenames,
-    manifestUrl,
+    manifestUrl: resolvedManifestUrl,
+    sha256: actualSha,
   };
+
+  await savePackToIdb({
+    id: pack.id,
+    record,
+    files: validatedFiles,
+  });
 
   const current = loadInstalledRuntimes();
   current[pack.id] = record;
-  saveInstalledRuntimes(current);
+  saveInstalledRuntimesIndex(current);
 
+  onProgress(100, 'Installed for 100% offline use');
   return record;
 }
 
 export async function deleteInstalledRuntimePack(language: LanguageId): Promise<void> {
+  await deletePackFromIdb(language);
   const current = loadInstalledRuntimes();
-  const existing = current[language];
-
-  if (typeof caches !== 'undefined') {
-    try {
-      const cache = await caches.open(RUNTIME_CACHE_NAME);
-      if (existing) {
-        for (const filename of existing.assetFilenames) {
-          await cache.delete(`/__local_runtimes__/${language}/${filename}`);
-        }
-      }
-      const keys = await cache.keys();
-      for (const req of keys) {
-        if (new URL(req.url).pathname.startsWith(`/__local_runtimes__/${language}/`)) {
-          await cache.delete(req);
-        }
-      }
-    } catch {
-      // Ignore cache deletion failures.
-    }
-  }
-
   delete current[language];
-  saveInstalledRuntimes(current);
+  saveInstalledRuntimesIndex(current);
 }

@@ -91,29 +91,15 @@ export function detectLanguageFromFilename(filename: string): LanguageId | null 
     case '.ts':
     case '.mts':
       return 'typescript';
-    case '.cpp':
-    case '.cc':
-    case '.cxx':
-    case '.hpp':
-      return 'cpp';
-    case '.c':
-    case '.h':
-      return 'c';
     case '.sql':
       return 'sql';
     case '.lua':
       return 'lua';
-    case '.sh':
-    case '.bash':
-      return 'bash';
     case '.pl':
     case '.pm':
       return 'perl';
     case '.awk':
       return 'awk';
-    case '.s':
-    case '.asm':
-      return 'asm';
     default:
       return null;
   }
@@ -212,7 +198,7 @@ export async function pickTrustedDirectory(): Promise<LocalDirectoryHandle> {
     throw new Error('UNSUPPORTED');
   }
   const handle = await window.showDirectoryPicker({
-    id: 'akis-codebench-workspace',
+    id: 'pocketcode-workspace',
     mode: 'readwrite',
   });
   const perm = await queryFolderPermission(handle, 'readwrite');

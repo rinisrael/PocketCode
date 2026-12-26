@@ -17,11 +17,13 @@ import {
   Unlink,
   Cpu,
   ShieldCheck,
+  Archive,
 } from 'lucide-react';
 import {
   BUILTIN_LANGUAGES,
-  STANDARD_LANGUAGES,
-  EXPERIMENTAL_LANGUAGES,
+  BUILTIN_PRO_LANGUAGES,
+  FREE_PACK_LANGUAGES,
+  PRO_PACK_LANGUAGES,
   LANGUAGE_MAP,
   STARTER_TEMPLATES,
 } from '../data/languages';
@@ -46,6 +48,7 @@ interface FileSidebarProps {
   onRequestReconnectFolder: () => void;
   onRefreshFolder: () => void;
   onDisconnectFolder: () => void;
+  onExportWorkspaceZip: () => void;
   onSelectFile: (id: string) => void;
   onCreateFile: (name: string, language: LanguageId) => void;
   onRenameFile: (id: string, nextName: string) => void;
@@ -71,6 +74,7 @@ export function FileSidebar({
   onRequestReconnectFolder,
   onRefreshFolder,
   onDisconnectFolder,
+  onExportWorkspaceZip,
   onSelectFile,
   onCreateFile,
   onRenameFile,
@@ -222,13 +226,35 @@ export function FileSidebar({
             </div>
           </div>
         ) : (
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={onRequestOpenFolder}
+              className="flex-1 inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 hover:border-blue-500 dark:hover:border-blue-500 hover:text-blue-600 dark:hover:text-blue-400 transition-colors cursor-pointer min-w-0"
+            >
+              <FolderOpen className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">Local Folder</span>
+            </button>
+            <button
+              type="button"
+              onClick={onExportWorkspaceZip}
+              title="Export all project files as .zip"
+              aria-label="Export project as ZIP"
+              className="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:border-blue-500 dark:hover:border-blue-500 hover:text-blue-600 dark:hover:text-blue-400 transition-colors cursor-pointer shrink-0"
+            >
+              <Archive className="w-3.5 h-3.5 shrink-0" />
+              <span>ZIP</span>
+            </button>
+          </div>
+        )}
+        {folderName && (
           <button
             type="button"
-            onClick={onRequestOpenFolder}
-            className="w-full inline-flex items-center justify-center gap-2 px-3 py-1.5 text-xs font-medium rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 hover:border-blue-500 dark:hover:border-blue-500 hover:text-blue-600 dark:hover:text-blue-400 transition-colors cursor-pointer"
+            onClick={onExportWorkspaceZip}
+            className="mt-2 w-full inline-flex items-center justify-center gap-1.5 px-2.5 py-1 text-[11px] font-medium rounded-md border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:border-blue-500 hover:text-blue-600 dark:hover:text-blue-400 transition-colors cursor-pointer"
           >
-            <FolderOpen className="w-3.5 h-3.5 shrink-0" />
-            <span>Open Local Folder</span>
+            <Archive className="w-3 h-3 shrink-0" />
+            <span>Export Project (.zip)</span>
           </button>
         )}
       </div>
@@ -289,17 +315,24 @@ export function FileSidebar({
                     </option>
                   ))}
                 </optgroup>
-                <optgroup label="Standard Packs">
-                  {STANDARD_LANGUAGES.map((lang) => (
+                <optgroup label="Built-In Pro Languages (Instant)">
+                  {BUILTIN_PRO_LANGUAGES.map((lang) => (
+                    <option key={lang.id} value={lang.id}>
+                      {lang.label} ({lang.extension}) — Pro
+                    </option>
+                  ))}
+                </optgroup>
+                <optgroup label="Free On-Demand Packs">
+                  {FREE_PACK_LANGUAGES.map((lang) => (
                     <option key={lang.id} value={lang.id}>
                       {lang.label} ({lang.extension})
                     </option>
                   ))}
                 </optgroup>
-                <optgroup label="Experimental / High-Memory">
-                  {EXPERIMENTAL_LANGUAGES.map((lang) => (
+                <optgroup label="Pro On-Demand Packs">
+                  {PRO_PACK_LANGUAGES.map((lang) => (
                     <option key={lang.id} value={lang.id}>
-                      {lang.label} ({lang.extension}) — Experimental
+                      {lang.label} ({lang.extension}) — Pro
                     </option>
                   ))}
                 </optgroup>

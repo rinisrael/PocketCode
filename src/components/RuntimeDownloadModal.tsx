@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { Download, AlertTriangle, ShieldCheck, X, SlidersHorizontal, Loader2 } from 'lucide-react';
+import { Download, ShieldCheck, X, SlidersHorizontal, Loader2 } from 'lucide-react';
 import { formatBytes, type RuntimePackSpec } from '../utils/runtimeManager';
 
 interface RuntimeDownloadModalProps {
@@ -38,7 +38,7 @@ export function RuntimeDownloadModal({
 
   if (!open || !pack) return null;
 
-  const isExperimental = pack.tier === 'experimental';
+  const isPro = pack.tier === 'pro';
 
   return (
     <div
@@ -88,13 +88,13 @@ export function RuntimeDownloadModal({
           <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-100 dark:border-slate-800">
             <div className="flex items-center gap-2">
               <span className="text-slate-500 dark:text-slate-400">Pack Tier:</span>
-              {isExperimental ? (
-                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[11px] font-semibold bg-amber-100 dark:bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-500/30">
-                  Experimental
+              {isPro ? (
+                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[11px] font-semibold bg-blue-100 dark:bg-blue-500/15 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-500/30">
+                  Pro Pack
                 </span>
               ) : (
-                <span className="font-semibold text-slate-900 dark:text-slate-100">
-                  Standard Pack
+                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[11px] font-semibold bg-emerald-100 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/30">
+                  Free Pack
                 </span>
               )}
             </div>
@@ -105,23 +105,18 @@ export function RuntimeDownloadModal({
 
           <p className="leading-relaxed">{pack.description}. Download once and run offline anytime.</p>
 
-          {isExperimental && pack.ramWarning && (
-            <div className="flex items-start gap-2.5 p-3 rounded-lg border border-amber-200 dark:border-amber-900/60 bg-amber-50/70 dark:bg-amber-950/30 text-amber-800 dark:text-amber-200 leading-relaxed">
-              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
-              <span>{pack.ramWarning}</span>
-            </div>
-          )}
-
           <div className="flex items-start gap-2 p-2.5 rounded-lg bg-slate-50 dark:bg-slate-950/60 border border-slate-200/80 dark:border-slate-800 text-[11px] text-slate-500 dark:text-slate-400">
             <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
             <div className="min-w-0">
-              <span>Fetches only </span>
+              <span>Downloads the zipped pack, verifies its SHA-256 checksum, and extracts only </span>
               <code className="font-mono text-slate-700 dark:text-slate-300">.wasm</code>
               <span>, </span>
               <code className="font-mono text-slate-700 dark:text-slate-300">.js</code>
-              <span>, and </span>
+              <span>, </span>
               <code className="font-mono text-slate-700 dark:text-slate-300">.json</code>
-              <span> assets with SHA-256 checksum verification (never native binaries) from </span>
+              <span>, or </span>
+              <code className="font-mono text-slate-700 dark:text-slate-300">python_stdlib.zip</code>
+              <span> into offline IndexedDB storage (never native binaries) from </span>
               <span className="font-mono break-all text-slate-700 dark:text-slate-300">
                 {manifestUrl}
               </span>

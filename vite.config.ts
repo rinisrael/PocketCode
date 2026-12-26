@@ -18,13 +18,18 @@ export default defineConfig(() => {
           'pwa-192x192.png',
           'pwa-512x512.png',
           'pwa-maskable-512x512.png',
+          'privacy.html',
+          'runtimes-manifest.json',
+          'runtimes/react/babel.min.js',
+          'runtimes/react/react.production.min.js',
+          'runtimes/react/react-dom.production.min.js',
         ],
         manifest: {
           id: '/',
-          name: "Aki's CodeBench",
-          short_name: "Aki's Bench",
+          name: 'PocketCode',
+          short_name: 'PocketCode',
           description:
-            'Multi-language browser code editor, test runner, and live web & game preview workbench.',
+            'Offline mobile IDE for web, games, Python & React. Fast, private, and ad-free.',
           theme_color: '#0f172a',
           background_color: '#0b1120',
           display: 'standalone',
@@ -54,7 +59,8 @@ export default defineConfig(() => {
         },
         workbox: {
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
-          navigateFallbackDenylist: [/^\/api\//],
+          maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
+          navigateFallbackDenylist: [/^\/privacy(\.html)?\/?$/],
           runtimeCaching: [
             {
               urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
@@ -91,6 +97,61 @@ export default defineConfig(() => {
           type: 'module',
         },
       }),
+      // Dev-only convenience middleware: serves /privacy -> /privacy.html and silences
+      // /@vite/client WebSocket reconnects when DISABLE_HMR=true in pure Vite dev mode.
+      {
+        name: 'pocketcode-dev-routes',
+        configureServer(server) {
+          server.middlewares.use((req, res, next) => {
+            if (req.url === '/privacy' || req.url === '/privacy/') {
+              const privacyFile = path.resolve(__dirname, 'public/privacy.html');
+              if (fs.existsSync(privacyFile)) {
+                res.statusCode = 200;
+                res.setHeader('Content-Type', 'text/html; charset=utf-8');
+                res.end(fs.readFileSync(privacyFile, 'utf8'));
+                return;
+              }
+            }
+            if (process.env.DISABLE_HMR === 'true' && req.url?.startsWith('/@vite/client')) {
+              res.statusCode = 200;
+              res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+              res.end(`
+                export function createHotContext() {
+                  return {
+                    data: {},
+                    accept() {},
+                    acceptExports() {},
+                    dispose() {},
+                    prune() {},
+                    decline() {},
+                    invalidate() {},
+                    on() {},
+                    off() {},
+                    send() {},
+                  };
+                }
+                export function updateStyle(id, content) {
+                  let el = document.querySelector('style[data-vite-dev-id="' + id + '"]');
+                  if (!el) {
+                    el = document.createElement('style');
+                    el.setAttribute('data-vite-dev-id', id);
+                    document.head.appendChild(el);
+                  }
+                  el.textContent = content;
+                }
+                export function removeStyle(id) {
+                  const el = document.querySelector('style[data-vite-dev-id="' + id + '"]');
+                  if (el) el.remove();
+                }
+                export function injectQuery(url) { return url; }
+                export const ErrorOverlay = class {};
+              `);
+              return;
+            }
+            next();
+          });
+        },
+      },
       // Copies src/assets into dist/ so root-relative URLs like
       // "/src/assets/images/..." (e.g. generate_image output) still resolve
       // in production builds. Do not remove.

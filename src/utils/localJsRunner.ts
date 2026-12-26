@@ -1,10 +1,29 @@
-import type { ExecutionResponse } from '../shared/types';
+import type { ExecutionResponse, LanguageId, SingleRunResult, TestCase, TestCaseResult } from '../shared/types';
+
+function normalizeOutput(text: string): string {
+  return text.replace(/\r\n/g, '\n').trimEnd();
+}
+
+/**
+ * Strips top-level `import fs from 'node:fs'` / `require('fs')` lines so Node-style
+ * stdin snippets like `fs.readFileSync(0, 'utf8')` run cleanly inside the offline sandbox.
+ */
+function prepareOfflineJsCode(code: string): string {
+  return code
+    .replace(/^\s*import\s+fs\s+from\s+['"](?:node:)?fs['"];?\s*$/gm, '// [offline fs shim]')
+    .replace(/^\s*(?:const|let|var)\s+fs\s*=\s*require\(['"](?:node:)?fs['"]\);?\s*$/gm, '// [offline fs shim]');
+}
 
 /**
  * Executes JavaScript 100% locally on-device inside an isolated sandboxed iframe
- * with external network requests blocked via Content-Security-Policy (connect-src 'none').
+ * with external network requests blocked via Content-Security-Policy (connect-src 'none')
+ * and stdin bridged into both `stdin` / `readStdin()` and a `fs.readFileSync(0, 'utf8')` shim.
  */
-export function runJavaScriptLocally(code: string, timeoutMs = 4500): Promise<ExecutionResponse> {
+export function runJavaScriptSingle(
+  code: string,
+  stdin = '',
+  timeoutMs = 4500,
+): Promise<SingleRunResult> {
   return new Promise((resolve) => {
     const startTime = performance.now();
     const runId = `js-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
@@ -39,26 +58,20 @@ export function runJavaScriptLocally(code: string, timeoutMs = 4500): Promise<Ex
       cleanup();
       const durationMs = Math.max(1, Math.round(performance.now() - startTime));
       resolve({
-        language: 'javascript',
-        compileError: null,
-        compileErrorLine: null,
-        compileDurationMs: 0,
-        run: {
-          stdout: stdoutLines.join('\n'),
-          stderr: stderrLines.join('\n'),
-          exitCode: opts.timedOut ? null : opts.exitCode,
-          signal: opts.timedOut ? 'TIMEOUT' : null,
-          timedOut: Boolean(opts.timedOut),
-          outputTruncated: false,
-          durationMs,
-          errorLine: opts.errorLine ?? null,
-        },
+        stdout: stdoutLines.join('\n'),
+        stderr: stderrLines.join('\n'),
+        exitCode: opts.timedOut ? null : opts.exitCode,
+        signal: opts.timedOut ? 'TIMEOUT' : null,
+        timedOut: Boolean(opts.timedOut),
+        outputTruncated: false,
+        durationMs,
+        errorLine: opts.errorLine ?? null,
       });
     };
 
     const handleMessage = (event: MessageEvent) => {
       const data = event.data;
-      if (!data || typeof data !== 'object' || data.__akisJsRunId !== runId) return;
+      if (!data || typeof data !== 'object' || data.__pocketJsRunId !== runId) return;
 
       if (data.type === 'stdout') {
         stdoutLines.push(String(data.text ?? ''));
@@ -79,7 +92,9 @@ export function runJavaScriptLocally(code: string, timeoutMs = 4500): Promise<Ex
 
     window.addEventListener('message', handleMessage);
 
-    const safeCodeJson = JSON.stringify(code).replace(/<\/script/gi, '<\\/script');
+    const prepared = prepareOfflineJsCode(code);
+    const safeCodeJson = JSON.stringify(prepared).replace(/<\/script/gi, '<\\/script');
+    const safeStdinJson = JSON.stringify(stdin).replace(/<\/script/gi, '<\\/script');
 
     iframe.srcdoc = `<!doctype html>
 <html>
@@ -91,6 +106,7 @@ export function runJavaScriptLocally(code: string, timeoutMs = 4500): Promise<Ex
 <script>
 (function () {
   var RUN_ID = ${JSON.stringify(runId)};
+  var STDIN_TEXT = ${safeStdinJson};
   function fmt(args) {
     var out = [];
     for (var i = 0; i < args.length; i++) {
@@ -104,7 +120,7 @@ export function runJavaScriptLocally(code: string, timeoutMs = 4500): Promise<Ex
     return out.join(' ');
   }
   function send(type, payload) {
-    parent.postMessage(Object.assign({ __akisJsRunId: RUN_ID, type: type }, payload), '*');
+    parent.postMessage(Object.assign({ __pocketJsRunId: RUN_ID, type: type }, payload), '*');
   }
   console.log = function () { send('stdout', { text: fmt(arguments) }); };
   console.info = function () { send('stdout', { text: fmt(arguments) }); };
@@ -116,10 +132,26 @@ export function runJavaScriptLocally(code: string, timeoutMs = 4500): Promise<Ex
   window.XMLHttpRequest = function () { throw new Error('Network access is disabled during isolated local execution.'); };
   window.WebSocket = function () { throw new Error('Network access is disabled during isolated local execution.'); };
 
+  var fsShim = {
+    readFileSync: function (fd) {
+      if (fd === 0 || fd === '/dev/stdin') return STDIN_TEXT;
+      throw new Error('Filesystem access outside stdin is disabled in offline sandbox.');
+    },
+  };
+  var processShim = {
+    stdin: { read: function () { return STDIN_TEXT; } },
+    stdout: { write: function (s) { send('stdout', { text: String(s).replace(/\\n$/, '') }); } },
+    stderr: { write: function (s) { send('stderr', { text: String(s).replace(/\\n$/, '') }); } },
+  };
+  var stdinLines = STDIN_TEXT.replace(/\\r\\n/g, '\\n').split('\\n');
+  var stdinIdx = 0;
+  function readStdin() { return STDIN_TEXT; }
+  function promptLine() { return stdinIdx < stdinLines.length ? stdinLines[stdinIdx++] : ''; }
+
   var userCode = ${safeCodeJson};
   try {
-    var fn = new Function(userCode);
-    var result = fn();
+    var fn = new Function('fs', 'process', 'stdin', 'readStdin', 'promptLine', userCode);
+    var result = fn(fsShim, processShim, STDIN_TEXT, readStdin, promptLine);
     if (result && typeof result.then === 'function') {
       result.then(
         function () { send('done', { exitCode: 0, errorLine: null }); },
@@ -145,4 +177,51 @@ export function runJavaScriptLocally(code: string, timeoutMs = 4500): Promise<Ex
 
     document.body.appendChild(iframe);
   });
+}
+
+export async function runJavaScriptLocally(
+  code: string,
+  stdin = '',
+  language: LanguageId = 'javascript',
+  compileDurationMs = 0,
+): Promise<ExecutionResponse> {
+  const run = await runJavaScriptSingle(code, stdin);
+  return {
+    language,
+    compileError: null,
+    compileErrorLine: null,
+    compileDurationMs,
+    run,
+  };
+}
+
+export async function runJavaScriptTestsLocally(
+  code: string,
+  testCases: TestCase[],
+  language: LanguageId = 'javascript',
+  compileDurationMs = 0,
+): Promise<ExecutionResponse> {
+  const testResults: TestCaseResult[] = [];
+  for (const tc of testCases) {
+    const single = await runJavaScriptSingle(code, tc.stdin);
+    const passed =
+      single.exitCode === 0 &&
+      !single.timedOut &&
+      normalizeOutput(single.stdout) === normalizeOutput(tc.expectedOutput);
+    testResults.push({
+      ...single,
+      id: tc.id,
+      name: tc.name,
+      stdin: tc.stdin,
+      expectedOutput: tc.expectedOutput,
+      passed,
+    });
+  }
+  return {
+    language,
+    compileError: null,
+    compileErrorLine: null,
+    compileDurationMs,
+    testResults,
+  };
 }
