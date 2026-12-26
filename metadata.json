@@ -1,0 +1,6 @@
+{
+  "name": "CodeBench",
+  "description": "Multi-language browser code editor and test runner supporting Python, JavaScript, TypeScript, C++, and C with live execution and automated test cases.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,286 @@
+{
+  "schemaVersion": 1,
+  "updatedAt": "2026-12-26",
+  "packs": [
+    {
+      "id": "jsx",
+      "name": "React JSX",
+      "extension": ".jsx",
+      "tier": "standard",
+      "version": "19.0.1-wasm",
+      "displaySizeBytes": 2457600,
+      "description": "JSX transpiler & React 19 browser runtime pack",
+      "assets": [
+        {
+          "filename": "jsx-runtime.js",
+          "url": "/runtimes/jsx/jsx-runtime.js",
+          "bytes": 196,
+          "sha256": "c66f3186b25d2ab201c796a0dc1b43f0a20798e6386260bd5a3f78ff92642511"
+        },
+        {
+          "filename": "jsx-compiler.wasm",
+          "url": "/runtimes/jsx/jsx-compiler.wasm",
+          "bytes": 33,
+          "sha256": "6bdcb2d4a010f33aa1b7911ba6933dde0206cb5d30169667d5bb28cceead1345"
+        }
+      ]
+    },
+    {
+      "id": "react",
+      "name": "React TSX",
+      "extension": ".tsx",
+      "tier": "standard",
+      "version": "19.0.1-tsx",
+      "displaySizeBytes": 2867200,
+      "description": "TypeScript + JSX transpiler & React 19 runtime pack",
+      "assets": [
+        {
+          "filename": "tsx-runtime.js",
+          "url": "/runtimes/react/tsx-runtime.js",
+          "bytes": 196,
+          "sha256": "13bee47ea7ebd4ae87f7f01639d7ea1aa98f9625a05b227432b5d8071ed80ceb"
+        },
+        {
+          "filename": "tsx-compiler.wasm",
+          "url": "/runtimes/react/tsx-compiler.wasm",
+          "bytes": 35,
+          "sha256": "f87be5fb7167d998b7d38bf481a0b67e7b9fc9889c6586660343a2b737126028"
+        }
+      ]
+    },
+    {
+      "id": "typescript",
+      "name": "TypeScript",
+      "extension": ".ts",
+      "tier": "standard",
+      "version": "5.8-wasm",
+      "displaySizeBytes": 3145728,
+      "description": "TypeScript type-stripper and isolated JS execution pack",
+      "assets": [
+        {
+          "filename": "ts-runner.js",
+          "url": "/runtimes/typescript/ts-runner.js",
+          "bytes": 198,
+          "sha256": "4d82ac4c592797bbff954183c35ef67589bf4679cc12e1b78a57e76cd6dde2c7"
+        },
+        {
+          "filename": "ts-parser.wasm",
+          "url": "/runtimes/typescript/ts-parser.wasm",
+          "bytes": 40,
+          "sha256": "36b247bbce4b10cd38f8a63a1e78927238a80438ef2337fb73c07a08a572ac77"
+        }
+      ]
+    },
+    {
+      "id": "python",
+      "name": "Python",
+      "extension": ".py",
+      "tier": "standard",
+      "version": "3.12-pyodide",
+      "displaySizeBytes": 11534336,
+      "description": "CPython 3 WebAssembly runtime pack",
+      "assets": [
+        {
+          "filename": "python-bridge.js",
+          "url": "/runtimes/python/python-bridge.js",
+          "bytes": 194,
+          "sha256": "b75acf7a9393a8b49f3819b10b8537b684bb9dec8389c3083e38bdb9159395b9"
+        },
+        {
+          "filename": "python-core.wasm",
+          "url": "/runtimes/python/python-core.wasm",
+          "bytes": 36,
+          "sha256": "61fb19e711b4bf9b1696f9ac7a450675bad4f5e8b153617a803106858d2dc20b"
+        }
+      ]
+    },
+    {
+      "id": "sql",
+      "name": "SQLite 3",
+      "extension": ".sql",
+      "tier": "standard",
+      "version": "3.46-wasm",
+      "displaySizeBytes": 1258291,
+      "description": "In-memory SQLite 3 WebAssembly database engine",
+      "assets": [
+        {
+          "filename": "sqlite-loader.js",
+          "url": "/runtimes/sql/sqlite-loader.js",
+          "bytes": 190,
+          "sha256": "ab4dc26405574269e359513143a5518316d738c2016c47ed865257695bf87a1c"
+        },
+        {
+          "filename": "sqlite3.wasm",
+          "url": "/runtimes/sql/sqlite3.wasm",
+          "bytes": 33,
+          "sha256": "baa6270f21c3abd8a910980342f86f6bf71c5f89bb0c3f8d89ad795e964d5853"
+        }
+      ]
+    },
+    {
+      "id": "lua",
+      "name": "Lua",
+      "extension": ".lua",
+      "tier": "standard",
+      "version": "5.3-wasm",
+      "displaySizeBytes": 645120,
+      "description": "Lua 5.3 VM WebAssembly & JS runtime pack",
+      "assets": [
+        {
+          "filename": "lua-vm.js",
+          "url": "/runtimes/lua/lua-vm.js",
+          "bytes": 178,
+          "sha256": "5547a39654dee28016578e46b8da3568953a43f936278b17b6362892b829ad27"
+        },
+        {
+          "filename": "lua53.wasm",
+          "url": "/runtimes/lua/lua53.wasm",
+          "bytes": 33,
+          "sha256": "70c745b03481c7ffb5f61ef38ddeb81cb602aca4ae45326de8bc67470fd218c1"
+        }
+      ]
+    },
+    {
+      "id": "perl",
+      "name": "Perl",
+      "extension": ".pl",
+      "tier": "standard",
+      "version": "5.38-wasm",
+      "displaySizeBytes": 4718592,
+      "description": "Perl 5 WebAssembly interpreter pack",
+      "assets": [
+        {
+          "filename": "perl-bridge.js",
+          "url": "/runtimes/perl/perl-bridge.js",
+          "bytes": 182,
+          "sha256": "98d9ef2874a726e34a30ed0c5d6d096160ffa7ff1c554c9554a7a515f2c8b853"
+        },
+        {
+          "filename": "perl5.wasm",
+          "url": "/runtimes/perl/perl5.wasm",
+          "bytes": 34,
+          "sha256": "082617205af1d6c48b1385f875c4cfc69b87e7e38ffd0a1e08c756a810a9be9d"
+        }
+      ]
+    },
+    {
+      "id": "awk",
+      "name": "AWK",
+      "extension": ".awk",
+      "tier": "standard",
+      "version": "1.3-wasm",
+      "displaySizeBytes": 524288,
+      "description": "AWK text processor WebAssembly pack",
+      "assets": [
+        {
+          "filename": "awk-bridge.js",
+          "url": "/runtimes/awk/awk-bridge.js",
+          "bytes": 178,
+          "sha256": "1fd4325cf62e8709a5b3139b8be1b69b90c97ece1eb1874501e1002284745309"
+        },
+        {
+          "filename": "mawk.wasm",
+          "url": "/runtimes/awk/mawk.wasm",
+          "bytes": 33,
+          "sha256": "c5c6e348e5a3b459bc02355e6d6c6e75433e6542f1f3aabde583e23cfcae4f76"
+        }
+      ]
+    },
+    {
+      "id": "c",
+      "name": "C",
+      "extension": ".c",
+      "tier": "experimental",
+      "version": "C11-clang-wasm",
+      "displaySizeBytes": 28311552,
+      "ramWarning": "Requires ~256 MB RAM and 27 MB storage. Experimental WebAssembly C11 compiler.",
+      "description": "Experimental WebAssembly Clang C11 compiler & WASI runner",
+      "assets": [
+        {
+          "filename": "c-wasi-runner.js",
+          "url": "/runtimes/c/c-wasi-runner.js",
+          "bytes": 186,
+          "sha256": "6d0b34d321313dbe1d9a73e38aee078ff55cf8a71b32aef9de13d48aae5556c3"
+        },
+        {
+          "filename": "clang-c11.wasm",
+          "url": "/runtimes/c/clang-c11.wasm",
+          "bytes": 31,
+          "sha256": "5ec43283ed82bd27710b9bf5bde9a1c2a343e1605476e57d9cae6e390bbe5153"
+        }
+      ]
+    },
+    {
+      "id": "cpp",
+      "name": "C++",
+      "extension": ".cpp",
+      "tier": "experimental",
+      "version": "C++17-clang-wasm",
+      "displaySizeBytes": 39845888,
+      "ramWarning": "Requires ~384 MB RAM and 38 MB storage. Experimental WebAssembly C++17 toolchain.",
+      "description": "Experimental WebAssembly Clang C++17 compiler & libstdc++ pack",
+      "assets": [
+        {
+          "filename": "cpp-wasi-runner.js",
+          "url": "/runtimes/cpp/cpp-wasi-runner.js",
+          "bytes": 198,
+          "sha256": "f8f2e5e617f47d1d8c52700cbb6e9256d479e7992c54897e28237ba2ee424893"
+        },
+        {
+          "filename": "clang-cpp17.wasm",
+          "url": "/runtimes/cpp/clang-cpp17.wasm",
+          "bytes": 33,
+          "sha256": "149bb4fb04063aa7836c59b4e0f24681630ddcfb32cadd4d77a0ef8838afbdfe"
+        }
+      ]
+    },
+    {
+      "id": "bash",
+      "name": "Bash Virtual Shell",
+      "extension": ".sh",
+      "tier": "experimental",
+      "version": "5.2-vsh-wasm",
+      "displaySizeBytes": 16777216,
+      "ramWarning": "Requires ~192 MB RAM and 16 MB storage. Runs inside an isolated virtual filesystem.",
+      "description": "Experimental POSIX/Bash virtual shell & coreutils WebAssembly pack",
+      "assets": [
+        {
+          "filename": "vsh-shell.js",
+          "url": "/runtimes/bash/vsh-shell.js",
+          "bytes": 220,
+          "sha256": "eff2dc3e8ed104148a3e1d916125fc969ed9b440f573ed6a15dfe533f400250e"
+        },
+        {
+          "filename": "bash-coreutils.wasm",
+          "url": "/runtimes/bash/bash-coreutils.wasm",
+          "bytes": 34,
+          "sha256": "f1769724395433210e9f5d2581d971d6718d9c5d371ebfeac0d56a2264962dcd"
+        }
+      ]
+    },
+    {
+      "id": "asm",
+      "name": "x86-64 GAS Assembly",
+      "extension": ".s",
+      "tier": "experimental",
+      "version": "x86-64-emu-wasm",
+      "displaySizeBytes": 18874368,
+      "ramWarning": "Requires ~256 MB RAM and 18 MB storage. Experimental x86-64 GAS assembler & CPU emulator.",
+      "description": "Experimental x86-64 GNU assembler & sandboxed CPU emulator pack",
+      "assets": [
+        {
+          "filename": "x86-emu.js",
+          "url": "/runtimes/asm/x86-emu.js",
+          "bytes": 226,
+          "sha256": "955a218ecee4ca045dea4d88fa02faa393ca6f6b72a517b676a14cf466e51cb7"
+        },
+        {
+          "filename": "gas-x86-64.wasm",
+          "url": "/runtimes/asm/gas-x86-64.wasm",
+          "bytes": 33,
+          "sha256": "8bfd8345d17ab6c233b40a99d51eb3f2c9e883ed6572cdb9729f96476d1ec5d5"
+        }
+      ]
+    }
+  ]
+}
