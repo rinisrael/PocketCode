@@ -8,7 +8,7 @@ import {
   Minimize2,
   Trash2,
   Loader2,
-  XCircle,
+  AlertCircle,
   AlertTriangle,
   Info,
   Terminal,
@@ -23,10 +23,12 @@ interface WebPreviewPanelProps {
   revision: number;
   activeTab: PreviewTab;
   onChangeTab: (tab: PreviewTab) => void;
+  hideInternalTabs?: boolean;
   autoRun: boolean;
   onToggleAutoRun: () => void;
   isBundling: boolean;
   bundleError: string | null;
+  bundleErrorLine?: number | null;
   bundleDurationMs: number | null;
   consoleEntries: PreviewConsoleEntry[];
   onAppendConsole: (entry: PreviewConsoleEntry) => void;
@@ -39,10 +41,12 @@ export function WebPreviewPanel({
   revision,
   activeTab,
   onChangeTab,
+  hideInternalTabs = false,
   autoRun,
   onToggleAutoRun,
   isBundling,
   bundleError,
+  bundleErrorLine = null,
   bundleDurationMs,
   consoleEntries,
   onAppendConsole,
@@ -106,178 +110,194 @@ export function WebPreviewPanel({
   const errorCount = consoleEntries.filter((e) => e.level === 'error').length;
 
   const containerClasses = expanded
-    ? '@container fixed inset-0 z-50 flex flex-col bg-slate-50 dark:bg-slate-950'
-    : '@container flex h-full flex-col bg-slate-50 dark:bg-slate-950 min-h-0 min-w-0';
+    ? '@container fixed inset-0 z-50 flex flex-col pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] bg-[#FFFFFF] dark:bg-[#0D1117]'
+    : '@container flex h-full flex-col bg-[#FFFFFF] dark:bg-[#0D1117] min-h-0 min-w-0';
 
   const frameWidthClass =
     viewport === 'mobile'
-      ? 'w-[390px] max-w-full h-[94%] rounded-lg border border-slate-300 dark:border-slate-700 shadow-sm'
+      ? 'w-[390px] max-w-full h-[94%] rounded-xl border border-[#D0D7DE] dark:border-[#30363D] shadow-sm'
       : viewport === 'tablet'
-        ? 'w-[768px] max-w-full h-[96%] rounded-lg border border-slate-300 dark:border-slate-700 shadow-sm'
+        ? 'w-[768px] max-w-full h-[96%] rounded-xl border border-[#D0D7DE] dark:border-[#30363D] shadow-sm'
         : 'w-full h-full';
 
   return (
     <section className={containerClasses} aria-label="Live web and game preview">
-      {/* Top Preview Toolbar */}
-      <div className="h-11 px-3 sm:px-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 shrink-0 bg-white dark:bg-slate-900/60 overflow-hidden">
-        <div className="flex items-center gap-2.5 min-w-0 overflow-hidden">
-          <div
-            className="inline-flex items-center gap-0.5 p-0.5 rounded-lg bg-slate-100 dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shrink-0"
-            role="tablist"
-            aria-label="Preview and console tabs"
-          >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeTab === 'preview'}
-              onClick={() => onChangeTab('preview')}
-              className={`px-2.5 @[360px]:px-3 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                activeTab === 'preview'
-                  ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-xs'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-              }`}
+      {/* Top Preview / Console Action Bar (44px touch targets) */}
+      <div className="min-h-[48px] px-3 border-b border-[#D0D7DE] dark:border-[#30363D] flex items-center justify-between gap-2 shrink-0 bg-[#F6F8FA] dark:bg-[#161B22] overflow-hidden">
+        <div className="flex items-center gap-2 min-w-0 overflow-hidden">
+          {!hideInternalTabs ? (
+            <div
+              className="inline-flex items-center gap-1 p-1 rounded-xl bg-[#EAEFF5] dark:bg-[#0D1117] border border-[#D0D7DE] dark:border-[#30363D] shrink-0"
+              role="tablist"
+              aria-label="Preview and console tabs"
             >
-              Preview
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeTab === 'console'}
-              onClick={() => onChangeTab('console')}
-              className={`px-2.5 @[360px]:px-3 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                activeTab === 'console'
-                  ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-xs'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-              }`}
-            >
-              Console
-              {consoleEntries.length > 0 ? ` (${consoleEntries.length})` : ''}
-              {errorCount > 0 ? ` · ${errorCount}` : ''}
-            </button>
-          </div>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === 'preview'}
+                onClick={() => onChangeTab('preview')}
+                className={`min-h-[36px] px-3 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  activeTab === 'preview'
+                    ? 'bg-[#2F81F7] text-white'
+                    : 'text-[#656D76] dark:text-[#8B949E] hover:text-[#1F2328] dark:hover:text-[#F0F6FC]'
+                }`}
+              >
+                Preview
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === 'console'}
+                onClick={() => onChangeTab('console')}
+                className={`min-h-[36px] px-3 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 cursor-pointer ${
+                  activeTab === 'console'
+                    ? 'bg-[#2F81F7] text-white'
+                    : 'text-[#656D76] dark:text-[#8B949E] hover:text-[#1F2328] dark:hover:text-[#F0F6FC]'
+                }`}
+              >
+                <span>Console</span>
+                {consoleEntries.length > 0 && (
+                  <span className="font-mono text-[11px] tabular-nums">({consoleEntries.length})</span>
+                )}
+                {errorCount > 0 && (
+                  <AlertCircle
+                    className={`w-3.5 h-3.5 ${activeTab === 'console' ? 'text-white' : 'text-[#F85149]'}`}
+                    aria-label={`${errorCount} errors`}
+                  />
+                )}
+              </button>
+            </div>
+          ) : (
+            <span className="font-display text-xs font-bold text-[#1F2328] dark:text-[#F0F6FC] whitespace-nowrap">
+              {activeTab === 'preview' ? 'Live Sandbox Preview' : 'Preview Console'}
+            </span>
+          )}
 
-          {bundleDurationMs !== null && !bundleError && !isBundling && (
-            <span className="hidden @[520px]:inline text-[11px] font-mono text-slate-400 dark:text-slate-500 tabular-nums whitespace-nowrap shrink-0">
-              Built {bundleDurationMs} ms
+          {bundleDurationMs !== null && !bundleError && !isBundling && activeTab === 'preview' && (
+            <span className="hidden @[480px]:inline text-[11px] font-mono text-[#656D76] dark:text-[#8B949E] tabular-nums whitespace-nowrap shrink-0">
+              {bundleDurationMs} ms
             </span>
           )}
         </div>
 
-        <div className="flex items-center gap-1 shrink-0">
+        <div className="flex items-center gap-2 shrink-0">
           {activeTab === 'preview' && (
             <>
               <button
                 type="button"
                 onClick={onToggleAutoRun}
                 aria-pressed={autoRun}
-                title="Automatically rebuild preview while typing"
-                className={`px-2 py-1 text-[11px] font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
+                className={`min-h-[44px] px-3 rounded-xl text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer border ${
                   autoRun
-                    ? 'bg-blue-50 dark:bg-blue-500/15 text-blue-700 dark:text-blue-300'
-                    : 'text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
+                    ? 'bg-[#2F81F7]/15 border-[#2F81F7]/40 text-[#0969DA] dark:text-[#58A6FF]'
+                    : 'bg-[#FFFFFF] dark:bg-[#21262D] border-[#D0D7DE] dark:border-[#30363D] text-[#656D76] dark:text-[#8B949E]'
                 }`}
               >
-                <span className="hidden @[340px]:inline">Auto {autoRun ? 'On' : 'Off'}</span>
-                <span className="@[340px]:hidden">Auto</span>
+                Auto {autoRun ? 'On' : 'Off'}
               </button>
 
-              <div className="hidden @[410px]:inline-flex items-center border-l border-slate-200 dark:border-slate-800 pl-1.5 ml-0.5 gap-0.5">
+              <div className="hidden @[460px]:inline-flex items-center gap-1 border-l border-[#D0D7DE] dark:border-[#30363D] pl-2">
                 <button
                   type="button"
                   onClick={() => setViewport('full')}
-                  title="Fill viewport"
                   aria-label="Fill viewport"
-                  className={`p-1.5 rounded-md transition-colors cursor-pointer ${
+                  className={`min-w-[44px] min-h-[44px] w-[44px] h-[44px] rounded-xl flex items-center justify-center transition-colors cursor-pointer ${
                     viewport === 'full'
-                      ? 'bg-slate-200 dark:bg-slate-800 text-slate-900 dark:text-slate-100'
-                      : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+                      ? 'bg-[#EAEFF5] dark:bg-[#21262D] text-[#1F2328] dark:text-[#F0F6FC]'
+                      : 'text-[#656D76] dark:text-[#8B949E] hover:text-[#1F2328] dark:hover:text-[#F0F6FC]'
                   }`}
                 >
-                  <Monitor className="w-3.5 h-3.5" />
+                  <Monitor className="w-4 h-4" />
                 </button>
                 <button
                   type="button"
                   onClick={() => setViewport('tablet')}
-                  title="Tablet viewport (768px)"
                   aria-label="Tablet viewport"
-                  className={`p-1.5 rounded-md transition-colors cursor-pointer ${
+                  className={`min-w-[44px] min-h-[44px] w-[44px] h-[44px] rounded-xl flex items-center justify-center transition-colors cursor-pointer ${
                     viewport === 'tablet'
-                      ? 'bg-slate-200 dark:bg-slate-800 text-slate-900 dark:text-slate-100'
-                      : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+                      ? 'bg-[#EAEFF5] dark:bg-[#21262D] text-[#1F2328] dark:text-[#F0F6FC]'
+                      : 'text-[#656D76] dark:text-[#8B949E] hover:text-[#1F2328] dark:hover:text-[#F0F6FC]'
                   }`}
                 >
-                  <Tablet className="w-3.5 h-3.5" />
+                  <Tablet className="w-4 h-4" />
                 </button>
                 <button
                   type="button"
                   onClick={() => setViewport('mobile')}
-                  title="Mobile viewport (390px)"
                   aria-label="Mobile viewport"
-                  className={`p-1.5 rounded-md transition-colors cursor-pointer ${
+                  className={`min-w-[44px] min-h-[44px] w-[44px] h-[44px] rounded-xl flex items-center justify-center transition-colors cursor-pointer ${
                     viewport === 'mobile'
-                      ? 'bg-slate-200 dark:bg-slate-800 text-slate-900 dark:text-slate-100'
-                      : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+                      ? 'bg-[#EAEFF5] dark:bg-[#21262D] text-[#1F2328] dark:text-[#F0F6FC]'
+                      : 'text-[#656D76] dark:text-[#8B949E] hover:text-[#1F2328] dark:hover:text-[#F0F6FC]'
                   }`}
                 >
-                  <Smartphone className="w-3.5 h-3.5" />
+                  <Smartphone className="w-4 h-4" />
                 </button>
               </div>
 
               <button
                 type="button"
                 onClick={onReload}
-                title="Reload preview"
                 aria-label="Reload preview"
-                className="p-1.5 rounded-md text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                className="min-w-[44px] min-h-[44px] w-[44px] h-[44px] rounded-xl border border-[#D0D7DE] dark:border-[#30363D] bg-[#FFFFFF] dark:bg-[#21262D] text-[#1F2328] dark:text-[#F0F6FC] hover:bg-[#EAEFF5] dark:hover:bg-[#30363D] flex items-center justify-center transition-colors cursor-pointer"
               >
-                <RotateCw className={`w-3.5 h-3.5 ${isBundling ? 'animate-spin' : ''}`} />
+                <RotateCw className={`w-4 h-4 ${isBundling ? 'animate-spin' : ''}`} />
               </button>
 
               <button
                 type="button"
                 onClick={() => setExpanded((e) => !e)}
-                title={expanded ? 'Exit fullscreen preview' : 'Expand preview fullscreen'}
                 aria-label={expanded ? 'Exit fullscreen preview' : 'Expand preview fullscreen'}
-                className="p-1.5 rounded-md text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                className="min-w-[44px] min-h-[44px] w-[44px] h-[44px] rounded-xl border border-[#D0D7DE] dark:border-[#30363D] bg-[#FFFFFF] dark:bg-[#21262D] text-[#1F2328] dark:text-[#F0F6FC] hover:bg-[#EAEFF5] dark:hover:bg-[#30363D] flex items-center justify-center transition-colors cursor-pointer"
               >
                 {expanded ? (
-                  <Minimize2 className="w-3.5 h-3.5" />
+                  <Minimize2 className="w-4 h-4" />
                 ) : (
-                  <Maximize2 className="w-3.5 h-3.5" />
+                  <Maximize2 className="w-4 h-4" />
                 )}
               </button>
             </>
           )}
 
-          {activeTab === 'console' && consoleEntries.length > 0 && (
+          {activeTab === 'console' && (
             <button
               type="button"
               onClick={onClearConsole}
-              title="Clear console"
+              disabled={consoleEntries.length === 0 && !bundleError}
               aria-label="Clear console"
-              className="inline-flex items-center gap-1 p-1.5 @[360px]:px-2 @[360px]:py-1 text-xs text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-md transition-colors whitespace-nowrap cursor-pointer"
+              className="min-h-[44px] px-3 rounded-xl border border-[#D0D7DE] dark:border-[#30363D] bg-[#FFFFFF] dark:bg-[#21262D] hover:bg-[#EAEFF5] dark:hover:bg-[#30363D] disabled:opacity-40 text-[#1F2328] dark:text-[#F0F6FC] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
             >
-              <Trash2 className="w-3.5 h-3.5" />
-              <span className="hidden @[360px]:inline">Clear</span>
+              <Trash2 className="w-4 h-4" aria-hidden="true" />
+              <span>Clear</span>
             </button>
           )}
         </div>
       </div>
 
-      {/* Preview Surface (kept mounted so game/app state stays alive when peeking at Console) */}
+      {/* Preview Surface (kept mounted so game/app state stays alive when switching to Console) */}
       <div
         className={`flex-1 min-h-0 relative ${
           activeTab === 'preview' ? 'flex items-center justify-center' : 'hidden'
-        } ${viewport === 'full' ? 'bg-white dark:bg-[#0b1120]' : 'bg-slate-100 dark:bg-slate-900 p-4'}`}
+        } ${viewport === 'full' ? 'bg-[#FFFFFF] dark:bg-[#0D1117]' : 'bg-[#F6F8FA] dark:bg-[#161B22] p-4'}`}
       >
         {bundleError ? (
-          <div className="w-full h-full p-5 overflow-y-auto bg-slate-50 dark:bg-slate-950">
-            <div className="p-4 rounded-lg border border-red-200 dark:border-red-900/60 bg-red-50/70 dark:bg-red-950/25 space-y-2">
-              <div className="flex items-center gap-2 text-xs font-semibold text-red-700 dark:text-red-400">
-                <XCircle className="w-4 h-4 shrink-0" />
-                <span>Preview Build Error</span>
+          <div className="w-full h-full p-4 overflow-y-auto bg-[#FFFFFF] dark:bg-[#0D1117]">
+            <div
+              role="alert"
+              className="rounded-xl border border-[#F85149]/60 bg-[#F85149]/10 p-4 space-y-2.5"
+            >
+              <div className="flex items-center justify-between flex-wrap gap-2">
+                <span className="inline-flex items-center gap-2 text-xs font-bold text-[#CF222E] dark:text-[#F85149]">
+                  <AlertCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  <span>Preview Build Error</span>
+                </span>
+                {bundleErrorLine !== null && (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#F85149]/20 text-[#CF222E] dark:text-[#FFDCD7] font-mono text-xs font-bold tabular-nums">
+                    <span>Line {bundleErrorLine}</span>
+                  </span>
+                )}
               </div>
-              <pre className="text-xs font-mono text-red-800 dark:text-red-200 whitespace-pre-wrap break-words leading-relaxed">
+              <pre className="font-mono text-[13px] leading-[1.45] text-[#CF222E] dark:text-[#FFDCD7] whitespace-pre-wrap break-words">
                 {bundleError}
               </pre>
             </div>
@@ -290,11 +310,11 @@ export function WebPreviewPanel({
               title="PocketCode live preview"
               srcDoc={srcDoc}
               sandbox="allow-scripts allow-pointer-lock"
-              className={`bg-white dark:bg-[#0b1120] border-0 ${frameWidthClass}`}
+              className={`bg-[#FFFFFF] dark:bg-[#0D1117] border-0 ${frameWidthClass}`}
             />
             {isBundling && (
-              <div className="absolute top-3 right-3 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-slate-900/85 text-slate-100 text-xs border border-slate-700/80">
-                <Loader2 className="w-3.5 h-3.5 animate-spin text-blue-400" />
+              <div className="absolute top-3 right-3 inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[#161B22]/90 text-[#F0F6FC] text-xs font-medium border border-[#30363D]">
+                <Loader2 className="w-3.5 h-3.5 animate-spin text-[#2F81F7]" aria-hidden="true" />
                 <span>Updating preview...</span>
               </div>
             )}
@@ -302,49 +322,101 @@ export function WebPreviewPanel({
         )}
       </div>
 
-      {/* Console Surface */}
+      {/* Console Surface (13px monospace logs + #F85149 error cards with line callouts) */}
       {activeTab === 'console' && (
-        <div className="flex-1 overflow-y-auto p-4 min-h-0">
-          {consoleEntries.length === 0 ? (
+        <div className="flex-1 overflow-y-auto overflow-x-hidden p-4 min-h-0 space-y-3">
+          {bundleError && (
+            <div
+              role="alert"
+              className="rounded-xl border border-[#F85149]/60 bg-[#F85149]/10 p-4 space-y-2"
+            >
+              <div className="flex items-center justify-between flex-wrap gap-2">
+                <span className="inline-flex items-center gap-2 text-xs font-bold text-[#CF222E] dark:text-[#F85149]">
+                  <AlertCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  <span>Build Error</span>
+                </span>
+                {bundleErrorLine !== null && (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#F85149]/20 text-[#CF222E] dark:text-[#FFDCD7] font-mono text-xs font-bold tabular-nums">
+                    <span>Line {bundleErrorLine}</span>
+                  </span>
+                )}
+              </div>
+              <pre className="font-mono text-[13px] leading-[1.45] text-[#CF222E] dark:text-[#FFDCD7] whitespace-pre-wrap break-words">
+                {bundleError}
+              </pre>
+            </div>
+          )}
+
+          {consoleEntries.length === 0 && !bundleError ? (
             <div className="py-12 px-4 flex flex-col items-center justify-center text-center">
-              <Terminal className="w-7 h-7 text-slate-300 dark:text-slate-700 mb-3" />
-              <p className="text-sm font-medium text-slate-700 dark:text-slate-300 font-display">
+              <div className="w-12 h-12 rounded-2xl bg-[#F6F8FA] dark:bg-[#161B22] border border-[#D0D7DE] dark:border-[#30363D] flex items-center justify-center mb-3">
+                <Terminal className="w-6 h-6 text-[#656D76] dark:text-[#8B949E]" aria-hidden="true" />
+              </div>
+              <p className="font-display text-sm font-bold text-[#1F2328] dark:text-[#F0F6FC]">
                 Console is empty
               </p>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-xs">
-                Messages from <code className="font-mono">console.log</code>, warnings, and runtime errors inside the preview appear here.
+              <p className="text-xs text-[#656D76] dark:text-[#8B949E] mt-1 max-w-xs leading-relaxed">
+                Logs from <code className="font-mono">console.log</code>, warnings, and runtime errors inside the preview appear here.
               </p>
             </div>
           ) : (
-            <div className="divide-y divide-slate-200 dark:divide-slate-800 border border-slate-200 dark:border-slate-800 rounded-lg bg-white dark:bg-[#0b1120] overflow-hidden">
-              {consoleEntries.map((entry) => (
-                <div
-                  key={entry.id}
-                  className={`px-3.5 py-2.5 flex items-start gap-2.5 text-xs font-mono ${
-                    entry.level === 'error'
-                      ? 'bg-red-50/50 dark:bg-red-950/20 text-red-800 dark:text-red-200'
-                      : entry.level === 'warn'
-                        ? 'bg-amber-50/50 dark:bg-amber-950/20 text-amber-800 dark:text-amber-200'
-                        : 'text-slate-800 dark:text-slate-200'
-                  }`}
-                >
-                  <span className="shrink-0 mt-0.5">
-                    {entry.level === 'error' ? (
-                      <XCircle className="w-3.5 h-3.5 text-red-600 dark:text-red-400" />
-                    ) : entry.level === 'warn' ? (
-                      <AlertTriangle className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
-                    ) : (
-                      <Info className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500" />
-                    )}
-                  </span>
-                  <pre className="flex-1 min-w-0 whitespace-pre-wrap break-words leading-relaxed">
-                    {entry.message}
-                  </pre>
-                  <span className="text-[11px] text-slate-400 dark:text-slate-500 tabular-nums shrink-0">
-                    {entry.timestamp}
-                  </span>
-                </div>
-              ))}
+            <div className="space-y-2">
+              {consoleEntries.map((entry) => {
+                if (entry.level === 'error') {
+                  return (
+                    <div
+                      key={entry.id}
+                      role="alert"
+                      className="rounded-xl border border-[#F85149]/60 bg-[#F85149]/10 p-3.5 space-y-1.5"
+                    >
+                      <div className="flex items-center justify-between flex-wrap gap-2">
+                        <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#CF222E] dark:text-[#F85149]">
+                          <AlertCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
+                          <span>Runtime Error</span>
+                        </span>
+                        <div className="flex items-center gap-2">
+                          {entry.line !== null && (
+                            <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-[#F85149]/20 text-[#CF222E] dark:text-[#FFDCD7] font-mono text-xs font-bold tabular-nums">
+                              Line {entry.line}
+                            </span>
+                          )}
+                          <span className="font-mono text-[11px] text-[#656D76] dark:text-[#8B949E] tabular-nums">
+                            {entry.timestamp}
+                          </span>
+                        </div>
+                      </div>
+                      <pre className="font-mono text-[13px] leading-[1.45] text-[#CF222E] dark:text-[#FFDCD7] whitespace-pre-wrap break-words">
+                        {entry.message}
+                      </pre>
+                    </div>
+                  );
+                }
+
+                return (
+                  <div
+                    key={entry.id}
+                    className={`rounded-xl border px-3.5 py-2.5 flex items-start gap-2.5 font-mono text-[13px] leading-[1.45] ${
+                      entry.level === 'warn'
+                        ? 'border-[#D29922]/45 bg-[#D29922]/10 text-[#9A6700] dark:text-[#E3B341]'
+                        : 'border-[#D0D7DE] dark:border-[#30363D] bg-[#F6F8FA] dark:bg-[#161B22] text-[#1F2328] dark:text-[#F0F6FC]'
+                    }`}
+                  >
+                    <span className="shrink-0 mt-0.5" aria-hidden="true">
+                      {entry.level === 'warn' ? (
+                        <AlertTriangle className="w-4 h-4 text-[#D29922]" />
+                      ) : (
+                        <Info className="w-4 h-4 text-[#656D76] dark:text-[#8B949E]" />
+                      )}
+                    </span>
+                    <pre className="flex-1 min-w-0 whitespace-pre-wrap break-words">
+                      {entry.message}
+                    </pre>
+                    <span className="text-[11px] text-[#656D76] dark:text-[#8B949E] tabular-nums shrink-0">
+                      {entry.timestamp}
+                    </span>
+                  </div>
+                );
+              })}
             </div>
           )}
         </div>

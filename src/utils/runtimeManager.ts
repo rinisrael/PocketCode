@@ -34,6 +34,29 @@ export interface InstalledRuntimeRecord {
   assetFilenames: string[];
   manifestUrl: string;
   sha256: string;
+  assetSha256s?: Record<string, string>;
+}
+
+export interface RuntimeDownloadProgress {
+  phase: 'downloading' | 'verifying';
+  percent: number;
+  downloadedBytes: number;
+  totalBytes: number;
+  stage: string;
+}
+
+export interface RuntimeVerificationItemResult {
+  id: LanguageId;
+  ok: boolean;
+  reason?: string;
+}
+
+export interface RuntimeVerificationSummary {
+  checkedCount: number;
+  passedCount: number;
+  failedIds: LanguageId[];
+  results: Record<string, RuntimeVerificationItemResult>;
+  verifiedAt: number;
 }
 
 export const BUILTIN_INSTANT_LANGUAGES: ReadonlySet<LanguageId> = new Set<LanguageId>([
@@ -88,7 +111,7 @@ export function isInstantBundledLanguage(language: LanguageId): boolean {
 // Primary remote GitHub Releases manifest URL (with automatic offline local fallback)
 export const DEFAULT_MANIFEST_URL =
   'https://github.com/rinisrael/PocketCode/releases/latest/download/runtimes-manifest.json';
-export const LOCAL_FALLBACK_MANIFEST_URL = '/runtimes-manifest.json';
+export const LOCAL_FALLBACK_MANIFEST_URL = './runtimes-manifest.json';
 
 const MANIFEST_URL_KEY = 'pocketcode_manifest_url_v2';
 const INSTALLED_RUNTIMES_KEY = 'pocketcode_installed_runtimes_v2';
@@ -243,7 +266,7 @@ export function validateManifestUrl(rawUrl: string): { valid: boolean; normalize
   if (!trimmed) {
     return { valid: true, normalized: DEFAULT_MANIFEST_URL };
   }
-  if (trimmed.startsWith('/')) {
+  if (trimmed.startsWith('/') || trimmed.startsWith('./')) {
     if (trimmed.startsWith('//') || trimmed.includes('..')) {
       return { valid: false, normalized: trimmed, error: 'Relative manifest path must stay on this origin.' };
     }
@@ -259,7 +282,7 @@ export function validateManifestUrl(rawUrl: string): { valid: boolean; normalize
     return {
       valid: false,
       normalized: trimmed,
-      error: 'Enter a valid HTTPS URL (e.g. https://github.com/...) or /runtimes-manifest.json.',
+      error: 'Enter a valid HTTPS URL (e.g. https://github.com/...) or ./runtimes-manifest.json.',
     };
   }
 }
@@ -319,9 +342,14 @@ function saveInstalledRuntimesIndex(map: Record<string, InstalledRuntimeRecord>)
 }
 
 export function formatBytes(bytes: number): string {
+  if (bytes <= 0) return '0 KB';
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+export function formatMegabytes(bytes: number): string {
+  return `${(Math.max(0, bytes) / (1024 * 1024)).toFixed(2)} MB`;
 }
 
 function parseManifestData(data: unknown): RuntimesManifest {
@@ -371,10 +399,15 @@ export async function fetchRuntimesManifest(
 function resolvePackZipUrl(zipUrl: string, resolvedManifestUrl: string): string {
   const base =
     typeof window !== 'undefined'
-      ? new URL(resolvedManifestUrl, window.location.origin).toString()
+      ? new URL(resolvedManifestUrl, window.location.href).toString()
       : resolvedManifestUrl;
   const resolved = new URL(zipUrl, base);
-  if (resolved.protocol !== 'https:' && resolved.protocol !== 'http:') {
+  if (
+    resolved.protocol !== 'https:' &&
+    resolved.protocol !== 'http:' &&
+    resolved.protocol !== 'capacitor:' &&
+    resolved.protocol !== 'file:'
+  ) {
     throw new Error(`Blocked unsafe runtime pack protocol: ${resolved.protocol}`);
   }
   return resolved.toString();
@@ -383,7 +416,7 @@ function resolvePackZipUrl(zipUrl: string, resolvedManifestUrl: string): string 
 export async function downloadAndInstallRuntimePack(
   pack: RuntimePackSpec,
   resolvedManifestUrl: string,
-  onProgress: (percent: number, stageLabel: string) => void,
+  onProgress: (progress: RuntimeDownloadProgress) => void,
   signal?: AbortSignal,
 ): Promise<InstalledRuntimeRecord> {
   const expectedSha = typeof pack.sha256 === 'string' ? pack.sha256.trim().toLowerCase() : '';
@@ -392,14 +425,20 @@ export async function downloadAndInstallRuntimePack(
   }
 
   const downloadUrl = resolvePackZipUrl(pack.zipUrl, resolvedManifestUrl);
-  onProgress(6, `Downloading ${pack.name} pack...`);
+  const initialTotal = pack.zipBytes || pack.displaySizeBytes || 0;
+  onProgress({
+    phase: 'downloading',
+    percent: 4,
+    downloadedBytes: 0,
+    totalBytes: initialTotal,
+    stage: `Downloading ${pack.name} pack...`,
+  });
 
   let response: Response;
   try {
     response = await fetch(downloadUrl, { signal, cache: 'no-cache' });
   } catch (err) {
     if ((err as Error).name === 'AbortError') throw err;
-    // If remote pack download failed, try same-origin local pack path if available
     const localUrl = resolvePackZipUrl(`/runtimes/${pack.id}-pack.zip`, LOCAL_FALLBACK_MANIFEST_URL);
     response = await fetch(localUrl, { signal, cache: 'no-cache' });
   }
@@ -409,7 +448,7 @@ export async function downloadAndInstallRuntimePack(
   }
 
   const contentLengthHeader = response.headers.get('content-length');
-  const expectedLen = contentLengthHeader ? Number(contentLengthHeader) : pack.zipBytes;
+  const expectedLen = contentLengthHeader ? Number(contentLengthHeader) : initialTotal;
 
   let zipBytes: Uint8Array;
   if (response.body) {
@@ -417,15 +456,24 @@ export async function downloadAndInstallRuntimePack(
     const chunks: Uint8Array[] = [];
     let received = 0;
     while (true) {
+      if (signal?.aborted) {
+        await reader.cancel().catch(() => {});
+        throw new DOMException('Download canceled', 'AbortError');
+      }
       const { done, value } = await reader.read();
       if (done) break;
       if (value) {
         chunks.push(value);
         received += value.byteLength;
-        if (expectedLen > 0) {
-          const frac = Math.min(1, received / expectedLen);
-          onProgress(8 + Math.round(frac * 58), `Downloading ${pack.name} (${formatBytes(received)})...`);
-        }
+        const total = Math.max(expectedLen, received);
+        const pct = total > 0 ? Math.min(99, Math.max(5, Math.round((received / total) * 100))) : 50;
+        onProgress({
+          phase: 'downloading',
+          percent: pct,
+          downloadedBytes: received,
+          totalBytes: total,
+          stage: `Downloading ${pack.name}...`,
+        });
       }
     }
     zipBytes = new Uint8Array(received);
@@ -436,6 +484,13 @@ export async function downloadAndInstallRuntimePack(
     }
   } else {
     zipBytes = new Uint8Array(await response.arrayBuffer());
+    onProgress({
+      phase: 'downloading',
+      percent: 100,
+      downloadedBytes: zipBytes.byteLength,
+      totalBytes: zipBytes.byteLength,
+      stage: `Downloaded ${pack.name}`,
+    });
   }
 
   if (signal?.aborted) {
@@ -443,7 +498,13 @@ export async function downloadAndInstallRuntimePack(
   }
 
   // 1. Verify SHA-256 checksum of the zipped archive before extraction
-  onProgress(70, 'Verifying SHA-256 checksum...');
+  onProgress({
+    phase: 'verifying',
+    percent: 100,
+    downloadedBytes: zipBytes.byteLength,
+    totalBytes: zipBytes.byteLength,
+    stage: 'Verifying SHA-256...',
+  });
   const arrayBufferCopy = new ArrayBuffer(zipBytes.byteLength);
   new Uint8Array(arrayBufferCopy).set(zipBytes);
   const actualSha = await computeSha256Hex(arrayBufferCopy);
@@ -454,7 +515,6 @@ export async function downloadAndInstallRuntimePack(
   }
 
   // 2. Extract zip entries in memory with strict Zip Slip & file-type validation
-  onProgress(82, 'Extracting and validating runtime assets...');
   let extractedMap: Record<string, Uint8Array>;
   try {
     extractedMap = unzipSync(zipBytes);
@@ -463,17 +523,16 @@ export async function downloadAndInstallRuntimePack(
   }
 
   const validatedFiles: Record<string, Uint8Array> = {};
+  const assetSha256s: Record<string, string> = {};
   let storedBytes = 0;
 
   for (const [entryName, entryData] of Object.entries(extractedMap)) {
-    // Reject Zip Slip path traversal, subdirectories, native binaries, or unsupported extensions
     if (!isAllowedRuntimeAssetFilename(entryName)) {
       throw new Error(
         `Security policy blocked "${entryName}": only .wasm, .js, .json, and python_stdlib.zip entries are permitted (no native binaries or path traversal).`,
       );
     }
 
-    // Verify WebAssembly magic header (\0asm) for every .wasm entry
     if (entryName.toLowerCase().endsWith('.wasm')) {
       if (
         entryData.byteLength < 8 ||
@@ -486,6 +545,10 @@ export async function downloadAndInstallRuntimePack(
       }
     }
 
+    const entryAb = new ArrayBuffer(entryData.byteLength);
+    new Uint8Array(entryAb).set(entryData);
+    assetSha256s[entryName] = await computeSha256Hex(entryAb);
+
     validatedFiles[entryName] = entryData;
     storedBytes += entryData.byteLength;
   }
@@ -496,7 +559,6 @@ export async function downloadAndInstallRuntimePack(
   }
 
   // 3. Persist extracted assets permanently in IndexedDB for 100% offline execution
-  onProgress(92, 'Saving verified pack to offline storage...');
   const record: InstalledRuntimeRecord = {
     id: pack.id,
     version: pack.version,
@@ -507,6 +569,7 @@ export async function downloadAndInstallRuntimePack(
     assetFilenames: savedFilenames,
     manifestUrl: resolvedManifestUrl,
     sha256: actualSha,
+    assetSha256s,
   };
 
   await savePackToIdb({
@@ -519,8 +582,111 @@ export async function downloadAndInstallRuntimePack(
   current[pack.id] = record;
   saveInstalledRuntimesIndex(current);
 
-  onProgress(100, 'Installed for 100% offline use');
   return record;
+}
+
+/**
+ * Re-verifies every installed runtime pack stored in IndexedDB using Web Crypto SHA-256,
+ * filename allowlist checks, and WebAssembly binary magic header checks.
+ */
+export async function verifyAllInstalledRuntimePacks(
+  onPackStart?: (id: LanguageId) => void,
+): Promise<RuntimeVerificationSummary> {
+  const results: Record<string, RuntimeVerificationItemResult> = {};
+  const failedIds: LanguageId[] = [];
+  let checkedCount = 0;
+  let passedCount = 0;
+
+  let storedPayloads: StoredRuntimePackPayload[] = [];
+  try {
+    const db = await openRuntimeDb();
+    storedPayloads = await new Promise<StoredRuntimePackPayload[]>((resolve, reject) => {
+      const tx = db.transaction(RUNTIME_PACKS_STORE, 'readonly');
+      const req = tx.objectStore(RUNTIME_PACKS_STORE).getAll();
+      req.onsuccess = () => resolve((req.result as StoredRuntimePackPayload[]) || []);
+      req.onerror = () => reject(req.error);
+    });
+    db.close();
+  } catch {
+    return {
+      checkedCount: 0,
+      passedCount: 0,
+      failedIds: [],
+      results: {},
+      verifiedAt: Date.now(),
+    };
+  }
+
+  for (const payload of storedPayloads) {
+    if (!payload || !payload.id || !SUPPORTED_PACK_LANGUAGES.has(payload.id)) continue;
+    checkedCount += 1;
+    onPackStart?.(payload.id);
+
+    const files = payload.files || {};
+    const expectedMap = payload.record?.assetSha256s;
+    const filenames = Object.keys(files);
+
+    if (filenames.length === 0) {
+      results[payload.id] = { id: payload.id, ok: false, reason: 'Stored pack contains no files.' };
+      failedIds.push(payload.id);
+      continue;
+    }
+
+    let packOk = true;
+    let failureReason: string | undefined;
+
+    for (const filename of filenames) {
+      if (!isAllowedRuntimeAssetFilename(filename)) {
+        packOk = false;
+        failureReason = `Disallowed file "${filename}" detected.`;
+        break;
+      }
+      const data = files[filename];
+      if (!data || !(data instanceof Uint8Array)) {
+        packOk = false;
+        failureReason = `Corrupted binary entry "${filename}".`;
+        break;
+      }
+      if (filename.toLowerCase().endsWith('.wasm')) {
+        if (
+          data.byteLength < 8 ||
+          data[0] !== 0x00 ||
+          data[1] !== 0x61 ||
+          data[2] !== 0x73 ||
+          data[3] !== 0x6d
+        ) {
+          packOk = false;
+          failureReason = `Invalid WebAssembly header in "${filename}".`;
+          break;
+        }
+      }
+
+      const ab = new ArrayBuffer(data.byteLength);
+      new Uint8Array(ab).set(data);
+      const digest = await computeSha256Hex(ab);
+      if (expectedMap && expectedMap[filename] && expectedMap[filename] !== digest) {
+        packOk = false;
+        failureReason = `SHA-256 mismatch on "${filename}".`;
+        break;
+      }
+    }
+
+    if (packOk) {
+      passedCount += 1;
+      results[payload.id] = { id: payload.id, ok: true };
+    } else {
+      failedIds.push(payload.id);
+      results[payload.id] = { id: payload.id, ok: false, reason: failureReason };
+    }
+  }
+
+  return {
+    checkedCount,
+    passedCount,
+    failedIds,
+    results,
+    verifiedAt: Date.now(),
+  };
 }
 
 export async function deleteInstalledRuntimePack(language: LanguageId): Promise<void> {

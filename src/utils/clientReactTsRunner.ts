@@ -10,14 +10,20 @@ interface BundledReactEngines {
 
 let cachedEnginesPromise: Promise<BundledReactEngines> | null = null;
 
-async function fetchOfflineAssetText(path: string): Promise<string> {
-  const res = await fetch(path, { cache: 'force-cache' });
+async function fetchOfflineAssetText(relativePath: string): Promise<string> {
+  const resolvedUrl =
+    typeof window !== 'undefined'
+      ? new URL(relativePath, window.location.href).toString()
+      : relativePath;
+  const res = await fetch(resolvedUrl, { cache: 'force-cache' });
   if (!res.ok) {
-    throw new Error(`Could not load bundled offline engine ${path} (HTTP ${res.status}).`);
+    throw new Error(`Could not load bundled offline engine ${relativePath} (HTTP ${res.status}).`);
   }
   const text = await res.text();
   if (text.trimStart().startsWith('<!doctype') || text.trimStart().startsWith('<html')) {
-    throw new Error(`Bundled engine ${path} is invalid (received HTML instead of JavaScript).`);
+    throw new Error(
+      `Bundled engine ${relativePath} is invalid (received HTML instead of JavaScript).`,
+    );
   }
   return text;
 }
@@ -25,9 +31,9 @@ async function fetchOfflineAssetText(path: string): Promise<string> {
 export function loadBundledReactEngines(): Promise<BundledReactEngines> {
   if (!cachedEnginesPromise) {
     cachedEnginesPromise = Promise.all([
-      fetchOfflineAssetText('/runtimes/react/babel.min.js'),
-      fetchOfflineAssetText('/runtimes/react/react.production.min.js'),
-      fetchOfflineAssetText('/runtimes/react/react-dom.production.min.js'),
+      fetchOfflineAssetText('./runtimes/react/babel.min.js'),
+      fetchOfflineAssetText('./runtimes/react/react.production.min.js'),
+      fetchOfflineAssetText('./runtimes/react/react-dom.production.min.js'),
     ]).then(([babelJs, reactJs, reactDomJs]) => ({ babelJs, reactJs, reactDomJs }));
   }
   return cachedEnginesPromise;

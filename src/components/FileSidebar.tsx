@@ -1,94 +1,88 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   FileCode2,
   Plus,
   Search,
   Trash2,
   Pencil,
-  Check,
+  Copy,
   X,
-  Sun,
-  Moon,
-  BookOpen,
   FolderOpen,
   FolderCheck,
   FolderLock,
   RefreshCw,
   Unlink,
-  Cpu,
-  ShieldCheck,
   Archive,
+  MoreVertical,
+  AlertTriangle,
+  Check,
+  CheckCircle2,
+  ShieldCheck,
 } from 'lucide-react';
-import {
-  BUILTIN_LANGUAGES,
-  BUILTIN_PRO_LANGUAGES,
-  FREE_PACK_LANGUAGES,
-  PRO_PACK_LANGUAGES,
-  LANGUAGE_MAP,
-  STARTER_TEMPLATES,
-} from '../data/languages';
+import { LANGUAGE_MAP } from '../data/languages';
+import { formatBytes } from '../utils/runtimeManager';
 import { PWAInstallButton } from './PWAInstallButton';
-import type { CodeFile, LanguageId, StarterTemplate } from '../shared/types';
+import type { CodeFile } from '../shared/types';
 
 export type DiskSaveState = 'idle' | 'saving' | 'saved' | 'error';
 
 interface FileSidebarProps {
   files: CodeFile[];
   activeFileId: string;
-  theme: 'dark' | 'light';
-  fontSize: number;
   folderName: string | null;
   rememberedFolderName: string | null;
   diskSaveState: DiskSaveState;
-  installedRuntimeCount: number;
-  totalRuntimeCount: number;
-  onOpenRuntimesManager: () => void;
-  onOpenAboutPrivacy: () => void;
+  showCloseButton?: boolean;
+  onCloseDrawer?: () => void;
+  onRequestNewFile: () => void;
   onRequestOpenFolder: () => void;
   onRequestReconnectFolder: () => void;
   onRefreshFolder: () => void;
   onDisconnectFolder: () => void;
   onExportWorkspaceZip: () => void;
   onSelectFile: (id: string) => void;
-  onCreateFile: (name: string, language: LanguageId) => void;
   onRenameFile: (id: string, nextName: string) => void;
+  onDuplicateFile: (id: string) => void;
   onDeleteFile: (id: string) => void;
-  onLoadTemplate: (template: StarterTemplate) => void;
-  onToggleTheme: () => void;
-  onChangeFontSize: (size: number) => void;
+}
+
+function getFileSizeBytes(code: string): number {
+  return new TextEncoder().encode(code).byteLength;
 }
 
 export function FileSidebar({
   files,
   activeFileId,
-  theme,
-  fontSize,
   folderName,
   rememberedFolderName,
   diskSaveState,
-  installedRuntimeCount,
-  totalRuntimeCount,
-  onOpenRuntimesManager,
-  onOpenAboutPrivacy,
+  showCloseButton = false,
+  onCloseDrawer,
+  onRequestNewFile,
   onRequestOpenFolder,
   onRequestReconnectFolder,
   onRefreshFolder,
   onDisconnectFolder,
   onExportWorkspaceZip,
   onSelectFile,
-  onCreateFile,
   onRenameFile,
+  onDuplicateFile,
   onDeleteFile,
-  onLoadTemplate,
-  onToggleTheme,
-  onChangeFontSize,
 }: FileSidebarProps) {
   const [query, setQuery] = useState('');
-  const [creating, setCreating] = useState(false);
-  const [newName, setNewName] = useState('');
-  const [newLang, setNewLang] = useState<LanguageId>('python');
-  const [renamingId, setRenamingId] = useState<string | null>(null);
+  const [menuFileId, setMenuFileId] = useState<string | null>(null);
+  const [renamingFile, setRenamingFile] = useState<CodeFile | null>(null);
   const [renameDraft, setRenameDraft] = useState('');
+  const [confirmDeleteFile, setConfirmDeleteFile] = useState<CodeFile | null>(null);
+
+  useEffect(() => {
+    if (!menuFileId) return;
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMenuFileId(null);
+    };
+    window.addEventListener('keydown', handleKey);
+    return () => window.removeEventListener('keydown', handleKey);
+  }, [menuFileId]);
 
   const normalizedQuery = query.trim().toLowerCase();
   const filteredFiles = normalizedQuery
@@ -99,465 +93,474 @@ export function FileSidebar({
       )
     : files;
 
-  const handleStartCreate = () => {
-    setCreating(true);
-    setNewName('');
-  };
-
-  const handleCommitCreate = (e: React.FormEvent) => {
-    e.preventDefault();
-    const meta = LANGUAGE_MAP[newLang];
-    const trimmed = newName.trim();
-    const base = trimmed || `untitled${meta.extension}`;
-    const finalName = base.includes('.') ? base : `${base}${meta.extension}`;
-    onCreateFile(finalName, newLang);
-    setCreating(false);
-    setNewName('');
-  };
-
-  const handleStartRename = (file: CodeFile) => {
-    setRenamingId(file.id);
+  const handleOpenRename = (file: CodeFile) => {
+    setMenuFileId(null);
+    setRenamingFile(file);
     setRenameDraft(file.name);
   };
 
-  const handleCommitRename = (id: string) => {
+  const handleCommitRename = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!renamingFile) return;
     const trimmed = renameDraft.trim();
     if (trimmed) {
-      onRenameFile(id, trimmed);
+      onRenameFile(renamingFile.id, trimmed);
     }
-    setRenamingId(null);
+    setRenamingFile(null);
     setRenameDraft('');
   };
 
   return (
-    <aside className="flex h-full w-64 max-w-[85vw] shrink-0 flex-col border-r border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/70 select-none">
-      {/* Local Folder Sync Section */}
-      <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 bg-white/60 dark:bg-slate-950/30">
-        {folderName ? (
-          <div className="space-y-1.5">
-            <div className="flex items-center justify-between gap-1.5">
-              <div className="flex items-center gap-1.5 min-w-0">
-                <FolderCheck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                <span
-                  title={folderName}
-                  className="font-mono text-xs font-semibold text-slate-900 dark:text-slate-100 truncate"
-                >
-                  {folderName}
-                </span>
+    <>
+      <aside
+        aria-label="Project files and folder drawer"
+        className="flex h-full w-[310px] max-w-[85vw] lg:w-72 shrink-0 flex-col pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] border-r border-[#D0D7DE] dark:border-[#30363D] bg-[#F6F8FA] dark:bg-[#161B22] select-none overflow-hidden"
+      >
+        {/* Top Drawer Title & 44px Close Button */}
+        <div className="px-4 py-2.5 border-b border-[#D0D7DE] dark:border-[#30363D] flex items-center justify-between gap-2 shrink-0">
+          <div className="min-w-0">
+            <h2 className="font-display text-sm font-bold text-[#1F2328] dark:text-[#F0F6FC] truncate">
+              Project Explorer
+            </h2>
+            <p className="text-[11px] text-[#656D76] dark:text-[#8B949E] tabular-nums">
+              {files.length} {files.length === 1 ? 'file' : 'files'}
+            </p>
+          </div>
+
+          {showCloseButton && onCloseDrawer && (
+            <button
+              type="button"
+              onClick={onCloseDrawer}
+              aria-label="Close file explorer"
+              className="min-w-[44px] min-h-[44px] w-[44px] h-[44px] -mr-1 rounded-xl flex items-center justify-center text-[#656D76] dark:text-[#8B949E] hover:text-[#1F2328] dark:hover:text-[#F0F6FC] hover:bg-[#EAEFF5] dark:hover:bg-[#21262D] active:scale-95 transition-all cursor-pointer shrink-0"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          )}
+        </div>
+
+        {/* Workspace Folder Header (Scoped Storage Explanation + 44px Choose Folder Button) */}
+        <div className="px-4 py-3 border-b border-[#D0D7DE] dark:border-[#30363D] bg-[#FFFFFF]/70 dark:bg-[#0D1117]/40 space-y-2.5 shrink-0">
+          {folderName ? (
+            <>
+              <div className="flex items-start justify-between gap-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <FolderCheck
+                    className="w-4 h-4 text-[#1A7F37] dark:text-[#3FB950] shrink-0"
+                    aria-hidden="true"
+                  />
+                  <div className="min-w-0">
+                    <div
+                      title={folderName}
+                      className="font-mono text-xs font-bold text-[#1F2328] dark:text-[#F0F6FC] truncate"
+                    >
+                      {folderName}
+                    </div>
+                    <div
+                      className={`text-[11px] font-medium flex items-center gap-1 mt-0.5 ${
+                        diskSaveState === 'error'
+                          ? 'text-[#CF222E] dark:text-[#F85149]'
+                          : diskSaveState === 'saving'
+                            ? 'text-[#0969DA] dark:text-[#58A6FF]'
+                            : 'text-[#1A7F37] dark:text-[#3FB950]'
+                      }`}
+                    >
+                      <CheckCircle2 className="w-3 h-3 shrink-0" aria-hidden="true" />
+                      <span>
+                        {diskSaveState === 'saving'
+                          ? 'Saving to folder...'
+                          : diskSaveState === 'error'
+                            ? 'Save failed'
+                            : 'Scoped Folder Synced'}
+                      </span>
+                    </div>
+                  </div>
+                </div>
               </div>
-              <div className="flex items-center gap-0.5 shrink-0">
-                <button
-                  type="button"
-                  onClick={onRefreshFolder}
-                  title="Reload files from disk"
-                  aria-label="Reload files from disk"
-                  className="p-1 rounded text-slate-500 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-200/70 dark:hover:bg-slate-800 transition-colors cursor-pointer"
-                >
-                  <RefreshCw className="w-3.5 h-3.5" />
-                </button>
+
+              <div className="flex items-center gap-2">
                 <button
                   type="button"
                   onClick={onRequestOpenFolder}
-                  title="Switch local folder"
-                  aria-label="Switch local folder"
-                  className="p-1 rounded text-slate-500 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-200/70 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                  className="flex-1 min-h-[44px] px-3 rounded-xl border border-[#D0D7DE] dark:border-[#30363D] bg-[#FFFFFF] dark:bg-[#21262D] hover:bg-[#EAEFF5] dark:hover:bg-[#30363D] text-[#1F2328] dark:text-[#F0F6FC] text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
                 >
-                  <FolderOpen className="w-3.5 h-3.5" />
+                  <FolderOpen className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  <span>Choose Folder</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={onRefreshFolder}
+                  aria-label="Reload files from folder"
+                  className="min-w-[44px] min-h-[44px] w-[44px] h-[44px] rounded-xl border border-[#D0D7DE] dark:border-[#30363D] bg-[#FFFFFF] dark:bg-[#21262D] text-[#656D76] dark:text-[#8B949E] hover:text-[#1F2328] dark:hover:text-[#F0F6FC] flex items-center justify-center transition-colors cursor-pointer shrink-0"
+                >
+                  <RefreshCw className="w-4 h-4" />
                 </button>
                 <button
                   type="button"
                   onClick={onDisconnectFolder}
-                  title="Disconnect local folder"
                   aria-label="Disconnect local folder"
-                  className="p-1 rounded text-slate-500 hover:text-red-600 dark:hover:text-red-400 hover:bg-slate-200/70 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                  className="min-w-[44px] min-h-[44px] w-[44px] h-[44px] rounded-xl border border-[#D0D7DE] dark:border-[#30363D] bg-[#FFFFFF] dark:bg-[#21262D] text-[#656D76] dark:text-[#8B949E] hover:text-[#CF222E] dark:hover:text-[#F85149] flex items-center justify-center transition-colors cursor-pointer shrink-0"
                 >
-                  <Unlink className="w-3.5 h-3.5" />
+                  <Unlink className="w-4 h-4" />
                 </button>
               </div>
-            </div>
-            <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
-              <span>Auto-save to disk</span>
-              <span
-                className={
-                  diskSaveState === 'error'
-                    ? 'text-red-600 dark:text-red-400 font-medium'
-                    : diskSaveState === 'saving'
-                      ? 'text-blue-600 dark:text-blue-400'
-                      : 'text-emerald-600 dark:text-emerald-400'
-                }
-              >
-                {diskSaveState === 'saving'
-                  ? 'Saving...'
-                  : diskSaveState === 'error'
-                    ? 'Save failed'
-                    : 'Saved'}
-              </span>
-            </div>
-          </div>
-        ) : rememberedFolderName ? (
-          <div className="space-y-2">
-            <div className="flex items-center gap-1.5 min-w-0 text-xs">
-              <FolderLock className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
-              <span
-                title={rememberedFolderName}
-                className="font-mono font-medium text-slate-800 dark:text-slate-200 truncate"
-              >
-                {rememberedFolderName}
-              </span>
-            </div>
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={onRequestReconnectFolder}
-                className="flex-1 inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-md bg-blue-600 hover:bg-blue-500 text-white transition-colors cursor-pointer"
-              >
-                <FolderOpen className="w-3.5 h-3.5" />
-                <span>Grant Access</span>
-              </button>
-              <button
-                type="button"
-                onClick={onDisconnectFolder}
-                title="Forget saved folder"
-                aria-label="Forget saved folder"
-                className="p-1.5 rounded-md border border-slate-200 dark:border-slate-700 text-slate-500 hover:text-red-600 dark:hover:text-red-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          </div>
-        ) : (
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              onClick={onRequestOpenFolder}
-              className="flex-1 inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 hover:border-blue-500 dark:hover:border-blue-500 hover:text-blue-600 dark:hover:text-blue-400 transition-colors cursor-pointer min-w-0"
-            >
-              <FolderOpen className="w-3.5 h-3.5 shrink-0" />
-              <span className="truncate">Local Folder</span>
-            </button>
-            <button
-              type="button"
-              onClick={onExportWorkspaceZip}
-              title="Export all project files as .zip"
-              aria-label="Export project as ZIP"
-              className="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:border-blue-500 dark:hover:border-blue-500 hover:text-blue-600 dark:hover:text-blue-400 transition-colors cursor-pointer shrink-0"
-            >
-              <Archive className="w-3.5 h-3.5 shrink-0" />
-              <span>ZIP</span>
-            </button>
-          </div>
-        )}
-        {folderName && (
-          <button
-            type="button"
-            onClick={onExportWorkspaceZip}
-            className="mt-2 w-full inline-flex items-center justify-center gap-1.5 px-2.5 py-1 text-[11px] font-medium rounded-md border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:border-blue-500 hover:text-blue-600 dark:hover:text-blue-400 transition-colors cursor-pointer"
-          >
-            <Archive className="w-3 h-3 shrink-0" />
-            <span>Export Project (.zip)</span>
-          </button>
-        )}
-      </div>
-
-      {/* Files Header & Search */}
-      <div className="px-4 pt-3.5 pb-3 border-b border-slate-200 dark:border-slate-800">
-        <div className="flex items-center justify-between gap-2 mb-3">
-          <h2 className="text-xs font-semibold text-slate-600 dark:text-slate-300 font-display">
-            {folderName ? 'Folder Files' : 'Workspace Files'}
-          </h2>
-          <button
-            type="button"
-            onClick={handleStartCreate}
-            className="inline-flex items-center gap-1 px-2 py-1 text-xs font-medium rounded-md text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-500/10 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            <span>New</span>
-          </button>
+            </>
+          ) : rememberedFolderName ? (
+            <>
+              <div className="flex items-center gap-2 min-w-0">
+                <FolderLock
+                  className="w-4 h-4 text-[#9A6700] dark:text-[#D29922] shrink-0"
+                  aria-hidden="true"
+                />
+                <span
+                  title={rememberedFolderName}
+                  className="font-mono text-xs font-bold text-[#1F2328] dark:text-[#F0F6FC] truncate"
+                >
+                  {rememberedFolderName}
+                </span>
+              </div>
+              <p className="text-[11px] text-[#656D76] dark:text-[#8B949E] leading-relaxed">
+                Tap below to reconnect access to your chosen private project folder.
+              </p>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={onRequestReconnectFolder}
+                  className="flex-1 min-h-[44px] px-3 rounded-xl bg-[#2F81F7] hover:bg-[#1F6FEB] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                >
+                  <FolderOpen className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  <span>Reconnect Folder</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={onDisconnectFolder}
+                  aria-label="Forget saved folder"
+                  className="min-w-[44px] min-h-[44px] w-[44px] h-[44px] rounded-xl border border-[#D0D7DE] dark:border-[#30363D] bg-[#FFFFFF] dark:bg-[#21262D] text-[#656D76] dark:text-[#8B949E] hover:text-[#CF222E] dark:hover:text-[#F85149] flex items-center justify-center transition-colors cursor-pointer shrink-0"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="flex items-center gap-2 min-w-0">
+                <ShieldCheck
+                  className="w-4 h-4 text-[#0969DA] dark:text-[#58A6FF] shrink-0"
+                  aria-hidden="true"
+                />
+                <span className="font-display text-xs font-bold text-[#1F2328] dark:text-[#F0F6FC] truncate">
+                  Sandbox Scratchpad
+                </span>
+              </div>
+              <p className="text-[11px] text-[#656D76] dark:text-[#8B949E] leading-relaxed">
+                Scoped Storage keeps your files private. Pick one folder on your device to auto-save projects there.
+              </p>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={onRequestOpenFolder}
+                  className="flex-1 min-h-[44px] px-3 rounded-xl border border-[#D0D7DE] dark:border-[#30363D] bg-[#FFFFFF] dark:bg-[#21262D] hover:border-[#2F81F7] text-[#1F2328] dark:text-[#F0F6FC] text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                >
+                  <FolderOpen className="w-4 h-4 shrink-0 text-[#2F81F7]" aria-hidden="true" />
+                  <span>Choose Folder</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={onExportWorkspaceZip}
+                  aria-label="Export all project files as ZIP"
+                  className="min-h-[44px] px-3 rounded-xl border border-[#D0D7DE] dark:border-[#30363D] bg-[#FFFFFF] dark:bg-[#21262D] hover:border-[#2F81F7] text-[#1F2328] dark:text-[#F0F6FC] text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer shrink-0"
+                >
+                  <Archive className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  <span>ZIP</span>
+                </button>
+              </div>
+            </>
+          )}
         </div>
 
-        <div className="relative">
-          <Search className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-          <input
-            type="text"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Filter files..."
-            aria-label="Filter files"
-            className="w-full pl-8 pr-3 py-1.5 text-xs rounded-md bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-blue-500 dark:focus:border-blue-500 transition-colors"
-          />
-        </div>
-
-        {creating && (
-          <form
-            onSubmit={handleCommitCreate}
-            className="mt-3 p-2.5 rounded-md bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-2"
+        {/* Prominent 44px + New File Button (#2F81F7) & Zoom-Safe Search */}
+        <div className="px-4 py-3 border-b border-[#D0D7DE] dark:border-[#30363D] space-y-2.5 shrink-0">
+          <button
+            type="button"
+            onClick={onRequestNewFile}
+            className="w-full min-h-[44px] px-4 rounded-xl bg-[#2F81F7] hover:bg-[#1F6FEB] active:scale-[0.98] text-white text-xs font-semibold inline-flex items-center justify-center gap-2 transition-all cursor-pointer"
           >
+            <Plus className="w-4 h-4 shrink-0" aria-hidden="true" />
+            <span>New File</span>
+          </button>
+
+          <div className="relative">
+            <Search
+              className="w-4 h-4 text-[#656D76] dark:text-[#8B949E] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+              aria-hidden="true"
+            />
             <input
               type="text"
-              autoFocus
-              value={newName}
-              onChange={(e) => setNewName(e.target.value)}
-              placeholder={`e.g. solver${LANGUAGE_MAP[newLang].extension}`}
-              aria-label="New file name"
-              className="w-full px-2 py-1.5 text-xs font-mono rounded bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-500"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Filter files..."
+              aria-label="Filter project files"
+              className="w-full min-h-[44px] pl-9 pr-3 py-2 text-base rounded-xl bg-[#FFFFFF] dark:bg-[#0D1117] border border-[#D0D7DE] dark:border-[#30363D] text-[#1F2328] dark:text-[#F0F6FC] placeholder:text-[#656D76] dark:placeholder:text-[#8B949E] focus:outline-none focus:border-[#2F81F7] transition-colors"
             />
-            <div className="flex items-center gap-1.5">
-              <select
-                value={newLang}
-                onChange={(e) => setNewLang(e.target.value as LanguageId)}
-                aria-label="File language"
-                className="flex-1 px-2 py-1 text-xs rounded bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 focus:outline-none focus:border-blue-500"
-              >
-                <optgroup label="Built-In Instant (No Download)">
-                  {BUILTIN_LANGUAGES.map((lang) => (
-                    <option key={lang.id} value={lang.id}>
-                      {lang.label} ({lang.extension})
-                    </option>
-                  ))}
-                </optgroup>
-                <optgroup label="Built-In Pro Languages (Instant)">
-                  {BUILTIN_PRO_LANGUAGES.map((lang) => (
-                    <option key={lang.id} value={lang.id}>
-                      {lang.label} ({lang.extension}) — Pro
-                    </option>
-                  ))}
-                </optgroup>
-                <optgroup label="Free On-Demand Packs">
-                  {FREE_PACK_LANGUAGES.map((lang) => (
-                    <option key={lang.id} value={lang.id}>
-                      {lang.label} ({lang.extension})
-                    </option>
-                  ))}
-                </optgroup>
-                <optgroup label="Pro On-Demand Packs">
-                  {PRO_PACK_LANGUAGES.map((lang) => (
-                    <option key={lang.id} value={lang.id}>
-                      {lang.label} ({lang.extension}) — Pro
-                    </option>
-                  ))}
-                </optgroup>
-              </select>
-              <button
-                type="submit"
-                aria-label="Create file"
-                className="p-1.5 rounded bg-blue-600 text-white hover:bg-blue-500 transition-colors cursor-pointer"
-              >
-                <Check className="w-3.5 h-3.5" />
-              </button>
-              <button
-                type="button"
-                onClick={() => setCreating(false)}
-                aria-label="Cancel new file"
-                className="p-1.5 rounded text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          </form>
-        )}
-      </div>
+          </div>
+        </div>
 
-      {/* Scrollable Files & Starter Templates */}
-      <div className="flex-1 overflow-y-auto px-2 py-2 space-y-5">
-        {/* Saved Files */}
-        <div className="space-y-0.5">
+        {/* Touch-Safe File List (min-h-[48px] rows, 44px overflow menu spaced 8px from tap area) */}
+        <div className="flex-1 overflow-y-auto overflow-x-hidden px-2.5 py-2.5 space-y-1">
           {filteredFiles.length === 0 ? (
-            <p className="px-2.5 py-3 text-xs text-slate-500 dark:text-slate-400">
-              No files match &ldquo;{query}&rdquo;.
-            </p>
+            <div className="px-3 py-8 text-center space-y-1">
+              <p className="text-xs font-medium text-[#1F2328] dark:text-[#F0F6FC]">
+                {files.length === 0 ? 'No files yet' : `No files match "${query}"`}
+              </p>
+              <p className="text-[11px] text-[#656D76] dark:text-[#8B949E]">
+                {files.length === 0
+                  ? 'Tap New File above to create your first script.'
+                  : 'Try another filename or clear the filter.'}
+              </p>
+            </div>
           ) : (
             filteredFiles.map((file) => {
               const isActive = file.id === activeFileId;
               const meta = LANGUAGE_MAP[file.language];
-
-              if (renamingId === file.id) {
-                return (
-                  <div
-                    key={file.id}
-                    className="flex items-center gap-1 px-2 py-1.5 rounded-md bg-white dark:bg-slate-950 border border-blue-500"
-                  >
-                    <input
-                      type="text"
-                      autoFocus
-                      value={renameDraft}
-                      onChange={(e) => setRenameDraft(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') handleCommitRename(file.id);
-                        if (e.key === 'Escape') setRenamingId(null);
-                      }}
-                      className="flex-1 min-w-0 text-xs font-mono bg-transparent text-slate-900 dark:text-slate-100 focus:outline-none"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => handleCommitRename(file.id)}
-                      aria-label="Save filename"
-                      className="p-1 text-blue-600 dark:text-blue-400 hover:bg-slate-100 dark:hover:bg-slate-800 rounded cursor-pointer"
-                    >
-                      <Check className="w-3 h-3" />
-                    </button>
-                  </div>
-                );
-              }
+              const sizeBytes = getFileSizeBytes(file.code);
+              const menuOpen = menuFileId === file.id;
 
               return (
-                <div
-                  key={file.id}
-                  className={`group flex items-center justify-between gap-2 px-2.5 py-2 rounded-md text-xs transition-colors ${
-                    isActive
-                      ? 'bg-slate-200/80 dark:bg-slate-800 text-slate-900 dark:text-slate-50 font-medium'
-                      : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/50 hover:text-slate-900 dark:hover:text-slate-100'
-                  }`}
-                >
-                  <button
-                    type="button"
-                    onClick={() => onSelectFile(file.id)}
-                    className="flex items-center gap-2 min-w-0 flex-1 text-left cursor-pointer"
+                <div key={file.id} className="relative">
+                  <div
+                    className={`min-h-[48px] flex items-center gap-2 pl-2.5 pr-1 py-1 rounded-xl transition-colors ${
+                      isActive
+                        ? 'bg-[#EAEFF5] dark:bg-[#21262D] text-[#1F2328] dark:text-[#F0F6FC]'
+                        : 'text-[#1F2328] dark:text-[#F0F6FC] hover:bg-[#EAEFF5]/70 dark:hover:bg-[#21262D]/60'
+                    }`}
                   >
-                    <FileCode2
-                      className={`w-3.5 h-3.5 shrink-0 ${
-                        isActive
-                          ? 'text-blue-600 dark:text-blue-400'
-                          : 'text-slate-400 dark:text-slate-500'
-                      }`}
-                    />
-                    <span className="truncate font-mono text-[12px]">{file.name}</span>
-                  </button>
+                    {/* Main Row Tap Target */}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMenuFileId(null);
+                        onSelectFile(file.id);
+                      }}
+                      className="flex-1 min-w-0 min-h-[44px] flex items-center gap-2.5 text-left cursor-pointer"
+                    >
+                      <span
+                        className={`inline-flex items-center justify-center px-1.5 py-1 rounded-md font-mono text-[10px] font-bold shrink-0 border ${
+                          isActive
+                            ? 'bg-[#2F81F7]/15 text-[#0969DA] dark:text-[#58A6FF] border-[#2F81F7]/35'
+                            : 'bg-[#FFFFFF] dark:bg-[#0D1117] text-[#656D76] dark:text-[#8B949E] border-[#D0D7DE] dark:border-[#30363D]'
+                        }`}
+                      >
+                        <FileCode2 className="w-3 h-3 mr-1 shrink-0" aria-hidden="true" />
+                        <span>{meta.shortLabel}</span>
+                      </span>
 
-                  <div className="flex items-center gap-1 shrink-0">
-                    <span className="text-[11px] font-mono text-slate-400 dark:text-slate-500 group-hover:hidden">
-                      {meta.shortLabel}
-                    </span>
-                    <div className="hidden group-hover:flex items-center gap-0.5">
+                      <div className="min-w-0 flex-1">
+                        <div className="font-mono text-xs font-semibold truncate">{file.name}</div>
+                        <div className="font-mono text-[11px] text-[#656D76] dark:text-[#8B949E] tabular-nums">
+                          {formatBytes(sizeBytes)}
+                        </div>
+                      </div>
+                    </button>
+
+                    {/* 44px x 44px Overflow Menu Trigger (spaced 8px via gap-2) */}
+                    <button
+                      type="button"
+                      onClick={() => setMenuFileId(menuOpen ? null : file.id)}
+                      aria-label={`File options for ${file.name}`}
+                      aria-expanded={menuOpen}
+                      aria-haspopup="menu"
+                      className={`min-w-[44px] min-h-[44px] w-[44px] h-[44px] rounded-xl flex items-center justify-center shrink-0 transition-colors cursor-pointer ${
+                        menuOpen
+                          ? 'bg-[#2F81F7] text-white'
+                          : 'text-[#656D76] dark:text-[#8B949E] hover:text-[#1F2328] dark:hover:text-[#F0F6FC] hover:bg-[#D0D7DE]/40 dark:hover:bg-[#30363D]'
+                      }`}
+                    >
+                      <MoreVertical className="w-4 h-4" />
+                    </button>
+                  </div>
+
+                  {/* Touch-Safe Inline Action Menu (44px buttons) */}
+                  {menuOpen && (
+                    <div
+                      role="menu"
+                      aria-label={`Actions for ${file.name}`}
+                      className="mt-1 mb-1.5 mx-1 p-1.5 rounded-xl border border-[#D0D7DE] dark:border-[#30363D] bg-[#FFFFFF] dark:bg-[#0D1117] shadow-lg space-y-1"
+                    >
                       <button
                         type="button"
-                        onClick={() => handleStartRename(file)}
-                        title="Rename file"
-                        aria-label={`Rename ${file.name}`}
-                        className="p-1 rounded text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-200/70 dark:hover:bg-slate-700 cursor-pointer"
+                        role="menuitem"
+                        onClick={() => handleOpenRename(file)}
+                        className="w-full min-h-[44px] px-3 rounded-lg text-xs font-semibold text-[#1F2328] dark:text-[#F0F6FC] hover:bg-[#F6F8FA] dark:hover:bg-[#21262D] flex items-center gap-2.5 transition-colors cursor-pointer"
                       >
-                        <Pencil className="w-3 h-3" />
+                        <Pencil className="w-4 h-4 text-[#656D76] dark:text-[#8B949E]" aria-hidden="true" />
+                        <span>Rename</span>
                       </button>
-                      {files.length > 1 && (
-                        <button
-                          type="button"
-                          onClick={() => onDeleteFile(file.id)}
-                          title="Delete file"
-                          aria-label={`Delete ${file.name}`}
-                          className="p-1 rounded text-slate-500 hover:text-red-600 dark:hover:text-red-400 hover:bg-slate-200/70 dark:hover:bg-slate-700 cursor-pointer"
-                        >
-                          <Trash2 className="w-3 h-3" />
-                        </button>
-                      )}
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setMenuFileId(null);
+                          onDuplicateFile(file.id);
+                        }}
+                        className="w-full min-h-[44px] px-3 rounded-lg text-xs font-semibold text-[#1F2328] dark:text-[#F0F6FC] hover:bg-[#F6F8FA] dark:hover:bg-[#21262D] flex items-center gap-2.5 transition-colors cursor-pointer"
+                      >
+                        <Copy className="w-4 h-4 text-[#656D76] dark:text-[#8B949E]" aria-hidden="true" />
+                        <span>Duplicate</span>
+                      </button>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setMenuFileId(null);
+                          setConfirmDeleteFile(file);
+                        }}
+                        className="w-full min-h-[44px] px-3 rounded-lg text-xs font-semibold text-[#CF222E] dark:text-[#F85149] hover:bg-[#F85149]/10 flex items-center gap-2.5 transition-colors cursor-pointer"
+                      >
+                        <Trash2 className="w-4 h-4 shrink-0" aria-hidden="true" />
+                        <span>Delete</span>
+                      </button>
                     </div>
-                  </div>
+                  )}
                 </div>
               );
             })
           )}
         </div>
 
-        {/* Starter Templates */}
-        <div className="pt-4 border-t border-slate-200 dark:border-slate-800">
-          <div className="flex items-center gap-1.5 px-2.5 mb-2">
-            <BookOpen className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500" />
-            <h2 className="text-xs font-semibold text-slate-600 dark:text-slate-300 font-display">
-              Starter Templates
-            </h2>
-          </div>
-
-          <div className="space-y-0.5">
-            {STARTER_TEMPLATES.map((tpl) => (
-              <button
-                key={tpl.id}
-                type="button"
-                onClick={() => onLoadTemplate(tpl)}
-                className="w-full text-left px-2.5 py-2 rounded-md hover:bg-slate-100 dark:hover:bg-slate-800/50 transition-colors cursor-pointer group"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-medium text-slate-700 dark:text-slate-200 group-hover:text-blue-600 dark:group-hover:text-blue-400 truncate">
-                    {tpl.title}
-                  </span>
-                  <span className="text-[11px] font-mono text-slate-400 dark:text-slate-500 shrink-0">
-                    {LANGUAGE_MAP[tpl.language].shortLabel}
-                  </span>
-                </div>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
-                  {tpl.summary}
-                </p>
-              </button>
-            ))}
-          </div>
-        </div>
-      </div>
-
-      {/* Settings: Runtimes Manager & About / Privacy */}
-      <div className="px-4 py-2.5 border-t border-slate-200 dark:border-slate-800 space-y-1.5">
-        <button
-          type="button"
-          onClick={onOpenRuntimesManager}
-          className="w-full inline-flex items-center justify-between gap-2 px-2.5 py-1.5 text-xs font-medium rounded-md border border-slate-200 dark:border-slate-700/80 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:border-blue-500 dark:hover:border-blue-500 hover:text-blue-600 dark:hover:text-blue-400 transition-colors cursor-pointer"
-        >
-          <span className="inline-flex items-center gap-1.5 min-w-0">
-            <Cpu className="w-3.5 h-3.5 shrink-0" />
-            <span className="truncate">Runtimes Manager</span>
-          </span>
-          <span className="font-mono text-[11px] text-slate-400 dark:text-slate-500 tabular-nums shrink-0">
-            {installedRuntimeCount}/{totalRuntimeCount}
-          </span>
-        </button>
-
-        <button
-          type="button"
-          onClick={onOpenAboutPrivacy}
-          className="w-full inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-md text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-slate-100 transition-colors cursor-pointer"
-        >
-          <ShieldCheck className="w-3.5 h-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
-          <span className="truncate">About &amp; Privacy</span>
-        </button>
-      </div>
-
-      {/* In-App Chrome/iOS Install Action */}
-      <PWAInstallButton />
-
-      {/* Bottom Preferences */}
-      <div className="px-4 py-3 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
-        <button
-          type="button"
-          onClick={onToggleTheme}
-          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-md text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-        >
-          {theme === 'dark' ? (
-            <>
-              <Sun className="w-3.5 h-3.5" />
-              <span>Light</span>
-            </>
-          ) : (
-            <>
-              <Moon className="w-3.5 h-3.5" />
-              <span>Dark</span>
-            </>
-          )}
-        </button>
-
-        <div className="flex items-center gap-1 text-xs text-slate-500 dark:text-slate-400">
-          <span className="sr-only">Editor font size</span>
-          {[13, 14, 15].map((size) => (
+        {/* Footer ZIP Export when folder connected + PWA Install */}
+        {folderName && (
+          <div className="px-4 py-2.5 border-t border-[#D0D7DE] dark:border-[#30363D] shrink-0">
             <button
-              key={size}
               type="button"
-              onClick={() => onChangeFontSize(size)}
-              className={`px-1.5 py-1 rounded font-mono text-[11px] tabular-nums transition-colors cursor-pointer ${
-                fontSize === size
-                  ? 'bg-slate-200 dark:bg-slate-800 text-slate-900 dark:text-slate-100 font-medium'
-                  : 'hover:text-slate-900 dark:hover:text-slate-200'
-              }`}
-              title={`Set font size to ${size}px`}
+              onClick={onExportWorkspaceZip}
+              className="w-full min-h-[44px] px-3 rounded-xl border border-[#D0D7DE] dark:border-[#30363D] bg-[#FFFFFF] dark:bg-[#21262D] hover:border-[#2F81F7] text-[#1F2328] dark:text-[#F0F6FC] text-xs font-semibold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
             >
-              {size}
+              <Archive className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>Export Project (.zip)</span>
             </button>
-          ))}
+          </div>
+        )}
+
+        <PWAInstallButton />
+      </aside>
+
+      {/* Rename File Modal (>= 16px input) */}
+      {renamingFile && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="rename-file-title"
+          className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/70 backdrop-blur-[2px]"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) setRenamingFile(null);
+          }}
+        >
+          <form
+            onSubmit={handleCommitRename}
+            className="w-full max-w-sm rounded-2xl border border-[#D0D7DE] dark:border-[#30363D] bg-[#FFFFFF] dark:bg-[#161B22] shadow-2xl p-5 space-y-4"
+          >
+            <div className="space-y-1">
+              <h3
+                id="rename-file-title"
+                className="font-display text-base font-bold text-[#1F2328] dark:text-[#F0F6FC]"
+              >
+                Rename File
+              </h3>
+              <p className="text-xs text-[#656D76] dark:text-[#8B949E]">
+                Include the file extension (for example{' '}
+                <code className="font-mono">{LANGUAGE_MAP[renamingFile.language].extension}</code>).
+              </p>
+            </div>
+
+            <input
+              type="text"
+              autoFocus
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+              value={renameDraft}
+              onChange={(e) => setRenameDraft(e.target.value)}
+              aria-label="New file name"
+              className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl border border-[#D0D7DE] dark:border-[#30363D] bg-[#F6F8FA] dark:bg-[#0D1117] text-base font-mono text-[#1F2328] dark:text-[#F0F6FC] focus:outline-none focus:border-[#2F81F7]"
+            />
+
+            <div className="flex items-center gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setRenamingFile(null)}
+                className="flex-1 min-h-[44px] px-4 rounded-xl border border-[#D0D7DE] dark:border-[#30363D] bg-[#F6F8FA] dark:bg-[#21262D] text-[#1F2328] dark:text-[#F0F6FC] text-xs font-semibold cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="flex-1 min-h-[44px] px-4 rounded-xl bg-[#2F81F7] hover:bg-[#1F6FEB] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <Check className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <span>Save Name</span>
+              </button>
+            </div>
+          </form>
         </div>
-      </div>
-    </aside>
+      )}
+
+      {/* Delete File Confirmation Dialog */}
+      {confirmDeleteFile && (
+        <div
+          role="alertdialog"
+          aria-modal="true"
+          aria-labelledby="delete-file-title"
+          aria-describedby="delete-file-desc"
+          className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/70 backdrop-blur-[2px]"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) setConfirmDeleteFile(null);
+          }}
+        >
+          <div className="w-full max-w-sm rounded-2xl border border-[#D0D7DE] dark:border-[#30363D] bg-[#FFFFFF] dark:bg-[#161B22] shadow-2xl p-5 space-y-4">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-xl bg-[#F85149]/15 text-[#CF222E] dark:text-[#F85149] flex items-center justify-center shrink-0">
+                <AlertTriangle className="w-5 h-5" aria-hidden="true" />
+              </div>
+              <div className="min-w-0">
+                <h3
+                  id="delete-file-title"
+                  className="font-display text-base font-bold text-[#1F2328] dark:text-[#F0F6FC]"
+                >
+                  Delete {confirmDeleteFile.name}?
+                </h3>
+                <p
+                  id="delete-file-desc"
+                  className="text-xs text-[#656D76] dark:text-[#8B949E] mt-1 leading-relaxed"
+                >
+                  This permanently removes the file from your workspace.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setConfirmDeleteFile(null)}
+                className="flex-1 min-h-[44px] px-4 rounded-xl border border-[#D0D7DE] dark:border-[#30363D] bg-[#F6F8FA] dark:bg-[#21262D] text-[#1F2328] dark:text-[#F0F6FC] text-xs font-semibold cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const id = confirmDeleteFile.id;
+                  setConfirmDeleteFile(null);
+                  onDeleteFile(id);
+                }}
+                className="flex-1 min-h-[44px] px-4 rounded-xl bg-[#CF222E] hover:bg-[#B91C1C] dark:bg-[#F85149] dark:hover:bg-[#E03E36] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <Trash2 className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <span>Delete</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </>
   );
 }

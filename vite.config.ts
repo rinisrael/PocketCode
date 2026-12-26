@@ -6,97 +6,120 @@ import {defineConfig} from 'vite';
 import {VitePWA} from 'vite-plugin-pwa';
 
 export default defineConfig(() => {
+  const isCapacitorBuild = process.env.CAPACITOR === 'true';
+
   return {
+    base: './',
     plugins: [
       react(),
       tailwindcss(),
-      VitePWA({
-        registerType: 'autoUpdate',
-        includeAssets: [
-          'icon.svg',
-          'apple-touch-icon.png',
-          'pwa-192x192.png',
-          'pwa-512x512.png',
-          'pwa-maskable-512x512.png',
-          'privacy.html',
-          'runtimes-manifest.json',
-          'runtimes/react/babel.min.js',
-          'runtimes/react/react.production.min.js',
-          'runtimes/react/react-dom.production.min.js',
-        ],
-        manifest: {
-          id: '/',
-          name: 'PocketCode',
-          short_name: 'PocketCode',
-          description:
-            'Offline mobile IDE for web, games, Python & React. Fast, private, and ad-free.',
-          theme_color: '#0f172a',
-          background_color: '#0b1120',
-          display: 'standalone',
-          start_url: '/',
-          scope: '/',
-          categories: ['developer', 'education', 'utilities'],
-          icons: [
+      ...(isCapacitorBuild
+        ? [
             {
-              src: '/pwa-192x192.png',
-              sizes: '192x192',
-              type: 'image/png',
-              purpose: 'any',
-            },
-            {
-              src: '/pwa-512x512.png',
-              sizes: '512x512',
-              type: 'image/png',
-              purpose: 'any',
-            },
-            {
-              src: '/pwa-maskable-512x512.png',
-              sizes: '512x512',
-              type: 'image/png',
-              purpose: 'maskable',
-            },
-          ],
-        },
-        workbox: {
-          globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
-          maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
-          navigateFallbackDenylist: [/^\/privacy(\.html)?\/?$/],
-          runtimeCaching: [
-            {
-              urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
-              handler: 'CacheFirst',
-              options: {
-                cacheName: 'google-fonts-cache',
-                expiration: {
-                  maxEntries: 10,
-                  maxAgeSeconds: 60 * 60 * 24 * 365,
-                },
-                cacheableResponse: {
-                  statuses: [0, 200],
-                },
+              name: 'pocketcode-capacitor-pwa-noop',
+              resolveId(id: string) {
+                if (id === 'virtual:pwa-register') {
+                  return '\0virtual:pwa-register';
+                }
+                return null;
+              },
+              load(id: string) {
+                if (id === '\0virtual:pwa-register') {
+                  return 'export function registerSW() { return function () { return Promise.resolve(); }; }';
+                }
+                return null;
               },
             },
-            {
-              urlPattern: /^https:\/\/fonts\.gstatic\.com\/.*/i,
-              handler: 'CacheFirst',
-              options: {
-                cacheName: 'gstatic-fonts-cache',
-                expiration: {
-                  maxEntries: 10,
-                  maxAgeSeconds: 60 * 60 * 24 * 365,
-                },
-                cacheableResponse: {
-                  statuses: [0, 200],
-                },
+          ]
+        : [
+            VitePWA({
+              registerType: 'autoUpdate',
+              includeAssets: [
+                'icon.svg',
+                'apple-touch-icon.png',
+                'pwa-192x192.png',
+                'pwa-512x512.png',
+                'pwa-maskable-512x512.png',
+                'privacy.html',
+                'runtimes-manifest.json',
+                'runtimes/react/babel.min.js',
+                'runtimes/react/react.production.min.js',
+                'runtimes/react/react-dom.production.min.js',
+              ],
+              manifest: {
+                id: '/',
+                name: 'PocketCode',
+                short_name: 'PocketCode',
+                description:
+                  'Offline mobile IDE for web, games, Python & React. Fast, private, and ad-free.',
+                theme_color: '#0D1117',
+                background_color: '#0D1117',
+                display: 'standalone',
+                start_url: '/',
+                scope: '/',
+                categories: ['developer', 'education', 'utilities'],
+                icons: [
+                  {
+                    src: '/pwa-192x192.png',
+                    sizes: '192x192',
+                    type: 'image/png',
+                    purpose: 'any',
+                  },
+                  {
+                    src: '/pwa-512x512.png',
+                    sizes: '512x512',
+                    type: 'image/png',
+                    purpose: 'any',
+                  },
+                  {
+                    src: '/pwa-maskable-512x512.png',
+                    sizes: '512x512',
+                    type: 'image/png',
+                    purpose: 'maskable',
+                  },
+                ],
               },
-            },
-          ],
-        },
-        devOptions: {
-          enabled: true,
-          type: 'module',
-        },
-      }),
+              workbox: {
+                globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
+                maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
+                navigateFallbackDenylist: [/^\/privacy(\.html)?\/?$/],
+                runtimeCaching: [
+                  {
+                    urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
+                    handler: 'CacheFirst',
+                    options: {
+                      cacheName: 'google-fonts-cache',
+                      expiration: {
+                        maxEntries: 10,
+                        maxAgeSeconds: 60 * 60 * 24 * 365,
+                      },
+                      cacheableResponse: {
+                        statuses: [0, 200],
+                      },
+                    },
+                  },
+                  {
+                    urlPattern: /^https:\/\/fonts\.gstatic\.com\/.*/i,
+                    handler: 'CacheFirst',
+                    options: {
+                      cacheName: 'gstatic-fonts-cache',
+                      expiration: {
+                        maxEntries: 10,
+                        maxAgeSeconds: 60 * 60 * 24 * 365,
+                      },
+                      cacheableResponse: {
+                        statuses: [0, 200],
+                      },
+                    },
+                  },
+                ],
+              },
+              devOptions: {
+                enabled: true,
+                type: 'module',
+              },
+            }),
+          ]),
       // Dev-only convenience middleware: serves /privacy -> /privacy.html and silences
       // /@vite/client WebSocket reconnects when DISABLE_HMR=true in pure Vite dev mode.
       {

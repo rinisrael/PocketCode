@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import {
   CheckCircle2,
-  XCircle,
+  AlertCircle,
   AlertTriangle,
   Copy,
   Check,
@@ -41,11 +41,12 @@ export function ExecutionPanel({
   const [copied, setCopied] = useState(false);
 
   const handleCopyOutput = async () => {
-    if (!result) return;
+    if (!result && !networkError) return;
     const parts: string[] = [];
-    if (result.compileError) parts.push(result.compileError);
-    if (result.run?.stdout) parts.push(result.run.stdout);
-    if (result.run?.stderr) parts.push(result.run.stderr);
+    if (networkError) parts.push(networkError);
+    if (result?.compileError) parts.push(result.compileError);
+    if (result?.run?.stdout) parts.push(result.run.stdout);
+    if (result?.run?.stderr) parts.push(result.run.stderr);
     const text = parts.join('\n');
     if (!text) return;
     try {
@@ -57,192 +58,205 @@ export function ExecutionPanel({
     }
   };
 
+  const hasContent = Boolean(result || networkError);
+
   return (
     <section
-      className="@container flex h-full flex-col bg-slate-50 dark:bg-slate-950 min-h-0 min-w-0"
-      aria-label="Execution output"
+      className="flex h-full flex-col bg-[#FFFFFF] dark:bg-[#0D1117] min-h-0 min-w-0 overflow-hidden"
+      aria-label="Console output"
     >
-      {/* Top Panel Header & Utility Actions (Input and Tests hidden for now) */}
-      <div className="h-11 px-3 sm:px-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 shrink-0 bg-white dark:bg-slate-900/60 overflow-hidden">
-        <span className="text-xs font-semibold text-slate-800 dark:text-slate-100 whitespace-nowrap shrink-0">
-          Output
-        </span>
+      {/* Console Header with 44px Clear & Copy Buttons */}
+      <div className="min-h-[48px] px-3 sm:px-4 border-b border-[#D0D7DE] dark:border-[#30363D] bg-[#F6F8FA] dark:bg-[#161B22] flex items-center justify-between gap-2 shrink-0">
+        <div className="flex items-center gap-2 min-w-0">
+          <Terminal className="w-4 h-4 text-[#656D76] dark:text-[#8B949E] shrink-0" aria-hidden="true" />
+          <span className="font-display text-xs font-bold text-[#1F2328] dark:text-[#F0F6FC] whitespace-nowrap">
+            Console Output
+          </span>
+        </div>
 
-        <div className="flex items-center gap-1 shrink-0">
-          {result && (
-            <>
-              <button
-                type="button"
-                onClick={handleCopyOutput}
-                title="Copy output"
-                aria-label="Copy output"
-                className="inline-flex items-center gap-1 p-1.5 @[420px]:px-2 @[420px]:py-1 text-xs text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-md transition-colors whitespace-nowrap cursor-pointer"
-              >
-                {copied ? <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
-                <span className="hidden @[420px]:inline">{copied ? 'Copied' : 'Copy'}</span>
-              </button>
-              <button
-                type="button"
-                onClick={onClearOutput}
-                title="Clear output"
-                aria-label="Clear output"
-                className="inline-flex items-center gap-1 p-1.5 @[420px]:px-2 @[420px]:py-1 text-xs text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-md transition-colors whitespace-nowrap cursor-pointer"
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-                <span className="hidden @[420px]:inline">Clear</span>
-              </button>
-            </>
+        <div className="flex items-center gap-2 shrink-0">
+          {hasContent && (
+            <button
+              type="button"
+              onClick={handleCopyOutput}
+              aria-label="Copy console output"
+              className="min-h-[44px] px-3 rounded-xl border border-[#D0D7DE] dark:border-[#30363D] bg-[#FFFFFF] dark:bg-[#21262D] hover:bg-[#EAEFF5] dark:hover:bg-[#30363D] text-[#1F2328] dark:text-[#F0F6FC] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+            >
+              {copied ? (
+                <Check className="w-4 h-4 text-[#1A7F37] dark:text-[#3FB950]" aria-hidden="true" />
+              ) : (
+                <Copy className="w-4 h-4" aria-hidden="true" />
+              )}
+              <span>{copied ? 'Copied' : 'Copy'}</span>
+            </button>
           )}
+          <button
+            type="button"
+            onClick={onClearOutput}
+            disabled={!hasContent}
+            aria-label="Clear console output"
+            className="min-h-[44px] px-3 rounded-xl border border-[#D0D7DE] dark:border-[#30363D] bg-[#FFFFFF] dark:bg-[#21262D] hover:bg-[#EAEFF5] dark:hover:bg-[#30363D] disabled:opacity-40 text-[#1F2328] dark:text-[#F0F6FC] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+          >
+            <Trash2 className="w-4 h-4" aria-hidden="true" />
+            <span>Clear</span>
+          </button>
         </div>
       </div>
 
-      {/* Panel Body */}
-      <div className="flex-1 overflow-y-auto min-h-0">
-        <div className="p-4 space-y-4">
-            {isRunning && runningMode === 'single' ? (
-              <div className="space-y-3 py-2">
-                <div className="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300">
-                  <Loader2 className="w-4 h-4 animate-spin text-blue-600 dark:text-blue-400" />
-                  <span>Compiling and executing code...</span>
-                </div>
-                <div className="space-y-2 pt-2">
-                  <div className="h-3.5 w-3/4 rounded bg-slate-200/70 dark:bg-slate-800/80" />
-                  <div className="h-3.5 w-1/2 rounded bg-slate-200/70 dark:bg-slate-800/80" />
-                  <div className="h-3.5 w-2/3 rounded bg-slate-200/70 dark:bg-slate-800/80" />
-                </div>
-              </div>
-            ) : networkError ? (
-              <div className="p-3.5 rounded-lg border border-red-200 dark:border-red-900/60 bg-red-50/70 dark:bg-red-950/30 space-y-1">
-                <div className="flex items-center gap-2 text-xs font-semibold text-red-700 dark:text-red-400">
-                  <XCircle className="w-4 h-4 shrink-0" />
-                  <span>Execution Request Failed</span>
-                </div>
-                <p className="text-xs text-red-700/90 dark:text-red-300/90 font-mono">
-                  {networkError}
-                </p>
-              </div>
-            ) : !result ? (
-              <div className="py-12 px-4 flex flex-col items-center justify-center text-center">
-                <Terminal className="w-7 h-7 text-slate-300 dark:text-slate-700 mb-3" />
-                <p className="text-sm font-medium text-slate-700 dark:text-slate-300 font-display">
-                  Ready to execute
-                </p>
-                <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-xs">
-                  Run your code using the Run button above.
-                </p>
-                <button
-                  type="button"
-                  onClick={onRunSingle}
-                  className="mt-4 inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
-                >
-                  <Play className="w-3 h-3 fill-current" />
-                  <span>Run Current File</span>
-                </button>
-              </div>
-            ) : result.compileError ? (
-              <div className="space-y-3">
-                <div className="flex items-center flex-wrap gap-2 text-xs pb-3 border-b border-slate-200 dark:border-slate-800">
-                  <span className="inline-flex items-center gap-1.5 font-semibold text-red-600 dark:text-red-400">
-                    <XCircle className="w-4 h-4" />
-                    Compilation Error
-                  </span>
+      {/* Console Body */}
+      <div className="flex-1 overflow-y-auto overflow-x-hidden min-h-0 p-4 space-y-4">
+        {isRunning && runningMode === 'single' ? (
+          <div className="rounded-xl border border-[#D0D7DE] dark:border-[#30363D] bg-[#F6F8FA] dark:bg-[#161B22] p-4 space-y-3">
+            <div className="flex items-center gap-2.5 text-xs font-semibold text-[#1F2328] dark:text-[#F0F6FC]">
+              <Loader2 className="w-4 h-4 animate-spin text-[#2F81F7] shrink-0" aria-hidden="true" />
+              <span>Running code offline...</span>
+            </div>
+            <div className="space-y-2">
+              <div className="h-3.5 w-3/4 rounded bg-[#D0D7DE]/60 dark:bg-[#21262D]" />
+              <div className="h-3.5 w-1/2 rounded bg-[#D0D7DE]/60 dark:bg-[#21262D]" />
+            </div>
+          </div>
+        ) : networkError ? (
+          <div
+            role="alert"
+            className="rounded-xl border border-[#F85149]/60 bg-[#F85149]/10 p-4 space-y-2"
+          >
+            <div className="flex items-center gap-2 text-xs font-bold text-[#CF222E] dark:text-[#F85149]">
+              <AlertCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>Execution Error</span>
+            </div>
+            <p className="font-mono text-[13px] leading-[1.45] text-[#CF222E] dark:text-[#FFDCD7] whitespace-pre-wrap break-words">
+              {networkError}
+            </p>
+          </div>
+        ) : !result ? (
+          <div className="py-12 px-4 flex flex-col items-center justify-center text-center">
+            <div className="w-12 h-12 rounded-2xl bg-[#F6F8FA] dark:bg-[#161B22] border border-[#D0D7DE] dark:border-[#30363D] flex items-center justify-center mb-3">
+              <Terminal className="w-6 h-6 text-[#656D76] dark:text-[#8B949E]" aria-hidden="true" />
+            </div>
+            <p className="font-display text-sm font-bold text-[#1F2328] dark:text-[#F0F6FC]">
+              Console is ready
+            </p>
+            <p className="text-xs text-[#656D76] dark:text-[#8B949E] mt-1 max-w-xs leading-relaxed">
+              Tap Run to execute your script offline and view printed logs or error callouts here.
+            </p>
+            <button
+              type="button"
+              onClick={onRunSingle}
+              className="mt-4 min-h-[44px] px-4 rounded-xl bg-[#238636] hover:bg-[#2EA043] active:scale-[0.98] text-white text-xs font-semibold inline-flex items-center gap-2 transition-all cursor-pointer"
+            >
+              <Play className="w-3.5 h-3.5 fill-current shrink-0" aria-hidden="true" />
+              <span>Run Current File</span>
+            </button>
+          </div>
+        ) : result.compileError ? (
+          <div role="alert" className="space-y-3">
+            <div className="rounded-xl border border-[#F85149]/60 bg-[#F85149]/10 p-4 space-y-2.5">
+              <div className="flex items-center justify-between flex-wrap gap-2">
+                <span className="inline-flex items-center gap-2 text-xs font-bold text-[#CF222E] dark:text-[#F85149]">
+                  <AlertCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  <span>Syntax / Build Error</span>
+                </span>
+                <div className="flex items-center gap-2">
                   {result.compileErrorLine !== null && (
-                    <>
-                      <span className="text-slate-400" aria-hidden="true">·</span>
-                      <span className="font-mono text-slate-600 dark:text-slate-300 tabular-nums">
-                        Line {result.compileErrorLine}
-                      </span>
-                    </>
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#F85149]/20 text-[#CF222E] dark:text-[#FFDCD7] font-mono text-xs font-bold tabular-nums">
+                      <AlertCircle className="w-3 h-3 shrink-0" aria-hidden="true" />
+                      <span>Line {result.compileErrorLine}</span>
+                    </span>
                   )}
-                  <span className="text-slate-400" aria-hidden="true">·</span>
-                  <span className="font-mono text-slate-500 dark:text-slate-400 tabular-nums">
+                  <span className="font-mono text-xs text-[#656D76] dark:text-[#8B949E] tabular-nums">
                     {result.compileDurationMs} ms
                   </span>
                 </div>
-                <pre className="p-3.5 rounded-lg border border-red-200 dark:border-red-900/50 bg-red-50/50 dark:bg-red-950/20 text-xs font-mono text-red-800 dark:text-red-200 whitespace-pre-wrap break-words leading-relaxed overflow-x-auto">
-                  {result.compileError}
+              </div>
+              <pre className="font-mono text-[13px] leading-[1.45] text-[#CF222E] dark:text-[#FFDCD7] whitespace-pre-wrap break-words overflow-x-auto">
+                {result.compileError}
+              </pre>
+            </div>
+          </div>
+        ) : result.run ? (
+          <div className="space-y-4">
+            {/* Run Status Summary Strip */}
+            <div className="flex items-center flex-wrap gap-2 text-xs pb-3 border-b border-[#D0D7DE] dark:border-[#30363D]">
+              {result.run.timedOut ? (
+                <span className="inline-flex items-center gap-1.5 font-semibold text-[#9A6700] dark:text-[#D29922]">
+                  <AlertTriangle className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  <span>Timed Out</span>
+                </span>
+              ) : result.run.exitCode === 0 ? (
+                <span className="inline-flex items-center gap-1.5 font-semibold text-[#1A7F37] dark:text-[#3FB950]">
+                  <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  <span>Finished</span>
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1.5 font-semibold text-[#CF222E] dark:text-[#F85149]">
+                  <AlertCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  <span>Runtime Error</span>
+                </span>
+              )}
+
+              <span className="text-[#D0D7DE] dark:text-[#30363D]" aria-hidden="true">
+                &bull;
+              </span>
+              <span className="font-mono text-[#656D76] dark:text-[#8B949E] tabular-nums">
+                Exit {result.run.exitCode ?? result.run.signal ?? '—'}
+              </span>
+
+              <span className="text-[#D0D7DE] dark:text-[#30363D]" aria-hidden="true">
+                &bull;
+              </span>
+              <span className="font-mono text-[#656D76] dark:text-[#8B949E] tabular-nums">
+                {result.run.durationMs} ms
+              </span>
+
+              {result.run.errorLine !== null && (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#F85149]/15 border border-[#F85149]/40 text-[#CF222E] dark:text-[#F85149] font-mono text-xs font-bold tabular-nums">
+                  <AlertCircle className="w-3 h-3 shrink-0" aria-hidden="true" />
+                  <span>Line {result.run.errorLine}</span>
+                </span>
+              )}
+            </div>
+
+            {/* Distinct #F85149 Error Card if stderr or non-zero exit */}
+            {result.run.stderr && (
+              <div
+                role="alert"
+                className="rounded-xl border border-[#F85149]/60 bg-[#F85149]/10 p-4 space-y-2"
+              >
+                <div className="flex items-center justify-between flex-wrap gap-2">
+                  <span className="inline-flex items-center gap-2 text-xs font-bold text-[#CF222E] dark:text-[#F85149]">
+                    <AlertCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
+                    <span>Error Details</span>
+                  </span>
+                  {result.run.errorLine !== null && (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#F85149]/20 text-[#CF222E] dark:text-[#FFDCD7] font-mono text-xs font-bold tabular-nums">
+                      <span>Check Line {result.run.errorLine}</span>
+                    </span>
+                  )}
+                </div>
+                <pre className="font-mono text-[13px] leading-[1.45] text-[#CF222E] dark:text-[#FFDCD7] whitespace-pre-wrap break-words overflow-x-auto">
+                  {result.run.stderr}
                 </pre>
               </div>
-            ) : result.run ? (
-              <div className="space-y-4">
-                {/* Clean unboxed metadata summary row */}
-                <div className="flex items-center flex-wrap gap-2 text-xs pb-3 border-b border-slate-200 dark:border-slate-800">
-                  {result.run.timedOut ? (
-                    <span className="inline-flex items-center gap-1.5 font-semibold text-amber-600 dark:text-amber-400">
-                      <AlertTriangle className="w-4 h-4" />
-                      Timed Out
-                    </span>
-                  ) : result.run.exitCode === 0 ? (
-                    <span className="inline-flex items-center gap-1.5 font-semibold text-emerald-600 dark:text-emerald-400">
-                      <CheckCircle2 className="w-4 h-4" />
-                      Completed
-                    </span>
-                  ) : (
-                    <span className="inline-flex items-center gap-1.5 font-semibold text-red-600 dark:text-red-400">
-                      <XCircle className="w-4 h-4" />
-                      Runtime Error
-                    </span>
-                  )}
+            )}
 
-                  <span className="text-slate-400" aria-hidden="true">·</span>
-                  <span className="font-mono text-slate-600 dark:text-slate-300 tabular-nums">
-                    Exit {result.run.exitCode ?? result.run.signal ?? '—'}
-                  </span>
-
-                  <span className="text-slate-400" aria-hidden="true">·</span>
-                  <span className="font-mono text-slate-500 dark:text-slate-400 tabular-nums">
-                    {result.run.durationMs} ms
-                  </span>
-
-                  {result.compileDurationMs > 0 && (
-                    <>
-                      <span className="text-slate-400" aria-hidden="true">·</span>
-                      <span className="font-mono text-slate-500 dark:text-slate-400 tabular-nums">
-                        Compiled in {result.compileDurationMs} ms
-                      </span>
-                    </>
-                  )}
-
-                  {result.run.errorLine !== null && (
-                    <>
-                      <span className="text-slate-400" aria-hidden="true">·</span>
-                      <span className="font-mono text-red-600 dark:text-red-400 tabular-nums">
-                        Line {result.run.errorLine}
-                      </span>
-                    </>
-                  )}
-                </div>
-
-                {/* Standard Output */}
-                <div className="space-y-1.5">
-                  <div className="text-xs font-medium text-slate-500 dark:text-slate-400">
-                    Standard Output
-                  </div>
-                  {result.run.stdout ? (
-                    <pre className="p-3.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0b1120] text-[13px] font-mono text-slate-900 dark:text-slate-100 whitespace-pre-wrap break-words leading-relaxed overflow-x-auto">
-                      {result.run.stdout}
-                    </pre>
-                  ) : (
-                    <p className="text-xs text-slate-400 dark:text-slate-500 italic py-1">
-                      No output written to stdout.
-                    </p>
-                  )}
-                </div>
-
-                {/* Standard Error (only shown if present) */}
-                {result.run.stderr && (
-                  <div className="space-y-1.5">
-                    <div className="text-xs font-medium text-red-600 dark:text-red-400">
-                      Standard Error
-                    </div>
-                    <pre className="p-3.5 rounded-lg border border-red-200 dark:border-red-900/50 bg-red-50/50 dark:bg-red-950/20 text-xs font-mono text-red-800 dark:text-red-200 whitespace-pre-wrap break-words leading-relaxed overflow-x-auto">
-                      {result.run.stderr}
-                    </pre>
-                  </div>
-                )}
+            {/* Standard Output (13px monospace) */}
+            <div className="space-y-1.5">
+              <div className="text-xs font-semibold text-[#656D76] dark:text-[#8B949E]">
+                Output
               </div>
-            ) : null}
+              {result.run.stdout ? (
+                <pre className="p-3.5 rounded-xl border border-[#D0D7DE] dark:border-[#30363D] bg-[#F6F8FA] dark:bg-[#161B22] font-mono text-[13px] leading-[1.45] text-[#1F2328] dark:text-[#F0F6FC] whitespace-pre-wrap break-words overflow-x-auto tabular-nums">
+                  {result.run.stdout}
+                </pre>
+              ) : (
+                <p className="text-xs text-[#656D76] dark:text-[#8B949E] italic py-1">
+                  No standard output printed.
+                </p>
+              )}
+            </div>
           </div>
+        ) : null}
       </div>
     </section>
   );

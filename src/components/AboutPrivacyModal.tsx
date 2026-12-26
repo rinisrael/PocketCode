@@ -24,10 +24,14 @@ function getPrivacyPolicyUrl(): string {
   if (CONFIGURED_PRIVACY_URL) {
     return CONFIGURED_PRIVACY_URL;
   }
-  if (typeof window !== 'undefined' && window.location.origin) {
-    return `${window.location.origin}/privacy.html`;
+  if (typeof window !== 'undefined' && window.location.href) {
+    try {
+      return new URL('privacy.html', window.location.href).toString();
+    } catch {
+      return './privacy.html';
+    }
   }
-  return '/privacy.html';
+  return './privacy.html';
 }
 
 export function AboutPrivacyModal({ open, onClose }: AboutPrivacyModalProps) {

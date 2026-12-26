@@ -1432,7 +1432,7 @@ async function main() {
       displaySizeBytes: zipped.byteLength,
       extractedBytes,
       description: def.description,
-      zipUrl: `/runtimes/${def.zipFilename}`,
+      zipUrl: `./runtimes/${def.zipFilename}`,
       zipBytes: zipped.byteLength,
       sha256: digest,
       contents: Object.keys(def.entries),

@@ -15,6 +15,7 @@ import {
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
 import {
   indentOnInput,
+  indentUnit,
   bracketMatching,
   foldGutter,
   foldKeymap,
@@ -37,6 +38,7 @@ import type { LanguageId } from '../shared/types';
 
 export interface CodeEditorHandle {
   insertText: (text: string) => void;
+  focus: () => void;
 }
 
 interface CodeEditorProps {
@@ -44,6 +46,7 @@ interface CodeEditorProps {
   language: LanguageId;
   theme: 'dark' | 'light';
   fontSize: number;
+  tabSize?: 2 | 4;
   wordWrap: boolean;
   errorLine: number | null;
   onChange: (nextValue: string) => void;
@@ -108,90 +111,111 @@ function getLanguageExtension(language: LanguageId) {
 }
 
 const darkHighlightStyle = HighlightStyle.define([
-  { tag: tags.keyword, color: '#93c5fd', fontWeight: '500' },
-  { tag: [tags.name, tags.deleted, tags.character, tags.macroName], color: '#e2e8f0' },
-  { tag: [tags.function(tags.variableName), tags.labelName], color: '#7dd3fc' },
-  { tag: [tags.color, tags.constant(tags.name), tags.standard(tags.name)], color: '#f9a8d4' },
-  { tag: [tags.definition(tags.name), tags.separator], color: '#f1f5f9' },
-  { tag: [tags.typeName, tags.className, tags.changed, tags.annotation, tags.self, tags.namespace], color: '#fcd34d' },
-  { tag: [tags.number, tags.bool, tags.null], color: '#fdba74' },
-  { tag: [tags.operator, tags.operatorKeyword, tags.url, tags.escape, tags.regexp], color: '#94a3b8' },
-  { tag: [tags.meta, tags.comment], color: '#64748b', fontStyle: 'italic' },
-  { tag: tags.string, color: '#86efac' },
-  { tag: tags.invalid, color: '#f87171' },
+  { tag: tags.keyword, color: '#ff7b72', fontWeight: '500' },
+  { tag: [tags.name, tags.deleted, tags.character, tags.macroName], color: '#f0f6fc' },
+  { tag: [tags.function(tags.variableName), tags.labelName], color: '#d2a8ff' },
+  { tag: [tags.color, tags.constant(tags.name), tags.standard(tags.name)], color: '#79c0ff' },
+  { tag: [tags.definition(tags.name), tags.separator], color: '#f0f6fc' },
+  { tag: [tags.typeName, tags.className, tags.changed, tags.annotation, tags.self, tags.namespace], color: '#ffa657' },
+  { tag: [tags.number, tags.bool, tags.null], color: '#79c0ff' },
+  { tag: [tags.operator, tags.operatorKeyword, tags.url, tags.escape, tags.regexp], color: '#79c0ff' },
+  { tag: [tags.meta, tags.comment], color: '#8b949e', fontStyle: 'italic' },
+  { tag: tags.string, color: '#a5d6ff' },
+  { tag: tags.tagName, color: '#7ee787' },
+  { tag: tags.attributeName, color: '#79c0ff' },
+  { tag: tags.invalid, color: '#f85149' },
 ]);
 
 const lightHighlightStyle = HighlightStyle.define([
-  { tag: tags.keyword, color: '#1d4ed8', fontWeight: '500' },
-  { tag: [tags.name, tags.deleted, tags.character, tags.macroName], color: '#0f172a' },
-  { tag: [tags.function(tags.variableName), tags.labelName], color: '#0369a1' },
-  { tag: [tags.color, tags.constant(tags.name), tags.standard(tags.name)], color: '#be185d' },
-  { tag: [tags.definition(tags.name), tags.separator], color: '#0f172a' },
-  { tag: [tags.typeName, tags.className, tags.changed, tags.annotation, tags.self, tags.namespace], color: '#b45309' },
-  { tag: [tags.number, tags.bool, tags.null], color: '#c2410c' },
-  { tag: [tags.operator, tags.operatorKeyword, tags.url, tags.escape, tags.regexp], color: '#475569' },
-  { tag: [tags.meta, tags.comment], color: '#64748b', fontStyle: 'italic' },
-  { tag: tags.string, color: '#15803d' },
-  { tag: tags.invalid, color: '#dc2626' },
+  { tag: tags.keyword, color: '#cf222e', fontWeight: '500' },
+  { tag: [tags.name, tags.deleted, tags.character, tags.macroName], color: '#1f2328' },
+  { tag: [tags.function(tags.variableName), tags.labelName], color: '#8250df' },
+  { tag: [tags.color, tags.constant(tags.name), tags.standard(tags.name)], color: '#0550ae' },
+  { tag: [tags.definition(tags.name), tags.separator], color: '#1f2328' },
+  { tag: [tags.typeName, tags.className, tags.changed, tags.annotation, tags.self, tags.namespace], color: '#953800' },
+  { tag: [tags.number, tags.bool, tags.null], color: '#0550ae' },
+  { tag: [tags.operator, tags.operatorKeyword, tags.url, tags.escape, tags.regexp], color: '#0550ae' },
+  { tag: [tags.meta, tags.comment], color: '#656d76', fontStyle: 'italic' },
+  { tag: tags.string, color: '#0a3069' },
+  { tag: tags.tagName, color: '#116329' },
+  { tag: tags.attributeName, color: '#0550ae' },
+  { tag: tags.invalid, color: '#cf222e' },
 ]);
 
 function buildThemeExtension(theme: 'dark' | 'light', fontSize: number) {
   const isDark = theme === 'dark';
+  const clampedSize = Math.max(14, Math.min(18, fontSize));
   return [
     EditorView.theme(
       {
         '&': {
-          backgroundColor: isDark ? '#0b1120' : '#ffffff',
-          color: isDark ? '#e2e8f0' : '#0f172a',
-          fontSize: `${fontSize}px`,
+          backgroundColor: isDark ? '#0D1117' : '#FFFFFF',
+          color: isDark ? '#F0F6FC' : '#1F2328',
+          fontSize: `${clampedSize}px`,
+          fontFamily: "'JetBrains Mono', 'Fira Code', monospace",
+        },
+        '.cm-scroller': {
+          fontFamily: "'JetBrains Mono', 'Fira Code', monospace",
+          lineHeight: '1.5',
         },
         '.cm-content': {
-          caretColor: isDark ? '#60a5fa' : '#2563eb',
-          padding: '14px 0',
+          caretColor: '#2F81F7',
+          // Generous bottom scroll padding so the final lines are never covered by the quick-symbol bar
+          padding: '12px 12px 112px 0',
+        },
+        '.cm-line': {
+          paddingLeft: '8px',
         },
         '.cm-cursor, .cm-dropCursor': {
-          borderLeftColor: isDark ? '#60a5fa' : '#2563eb',
+          borderLeftColor: '#2F81F7',
           borderLeftWidth: '2px',
         },
         '&.cm-focused .cm-selectionBackground, .cm-selectionBackground, .cm-content ::selection': {
-          backgroundColor: isDark ? 'rgba(59, 130, 246, 0.25)' : 'rgba(37, 99, 235, 0.16)',
+          backgroundColor: isDark ? 'rgba(47, 129, 247, 0.28)' : 'rgba(47, 129, 247, 0.18)',
         },
         '.cm-gutters': {
-          backgroundColor: isDark ? '#0b1120' : '#f8fafc',
-          color: isDark ? '#475569' : '#94a3b8',
-          borderRight: isDark ? '1px solid #1e293b' : '1px solid #e2e8f0',
-          paddingRight: '6px',
+          backgroundColor: isDark ? '#0D1117' : '#F6F8FA',
+          color: isDark ? '#484F58' : '#656D76',
+          borderRight: isDark ? '1px solid #30363D' : '1px solid #D0D7DE',
           userSelect: 'none',
+          WebkitUserSelect: 'none',
         },
         '.cm-activeLineGutter': {
-          backgroundColor: isDark ? '#111c33' : '#f1f5f9',
-          color: isDark ? '#cbd5e1' : '#334155',
+          backgroundColor: isDark ? 'rgba(56, 139, 253, 0.1)' : 'rgba(47, 129, 247, 0.08)',
+          color: isDark ? '#F0F6FC' : '#1F2328',
+          fontWeight: '600',
         },
         '.cm-activeLine': {
-          backgroundColor: isDark ? 'rgba(30, 41, 59, 0.36)' : 'rgba(241, 245, 249, 0.72)',
+          backgroundColor: isDark ? 'rgba(56, 139, 253, 0.1)' : 'rgba(47, 129, 247, 0.07)',
         },
         '.cm-lineNumbers .cm-gutterElement': {
-          paddingLeft: '14px',
+          paddingLeft: '8px',
           paddingRight: '8px',
           minWidth: '40px',
+          textAlign: 'right',
           fontVariantNumeric: 'tabular-nums',
         },
+        '.cm-foldGutter .cm-gutterElement': {
+          paddingLeft: '2px',
+          paddingRight: '4px',
+        },
         '.cm-matchingBracket': {
-          backgroundColor: isDark ? 'rgba(96, 165, 250, 0.22)' : 'rgba(37, 99, 235, 0.14)',
-          outline: isDark ? '1px solid rgba(96, 165, 250, 0.45)' : '1px solid rgba(37, 99, 235, 0.35)',
+          backgroundColor: isDark ? 'rgba(47, 129, 247, 0.25)' : 'rgba(47, 129, 247, 0.16)',
+          outline: isDark ? '1px solid rgba(47, 129, 247, 0.5)' : '1px solid rgba(47, 129, 247, 0.4)',
         },
         '.cm-panels': {
-          backgroundColor: isDark ? '#0f172a' : '#f8fafc',
-          color: isDark ? '#e2e8f0' : '#0f172a',
-          borderColor: isDark ? '#1e293b' : '#e2e8f0',
+          backgroundColor: isDark ? '#161B22' : '#F6F8FA',
+          color: isDark ? '#F0F6FC' : '#1F2328',
+          borderColor: isDark ? '#30363D' : '#D0D7DE',
         },
         '.cm-searchMatch': {
-          backgroundColor: isDark ? 'rgba(250, 204, 21, 0.22)' : 'rgba(250, 204, 21, 0.35)',
+          backgroundColor: isDark ? 'rgba(210, 153, 34, 0.28)' : 'rgba(210, 153, 34, 0.35)',
         },
         '.cm-tooltip': {
-          backgroundColor: isDark ? '#1e293b' : '#ffffff',
-          border: isDark ? '1px solid #334155' : '1px solid #cbd5e1',
-          color: isDark ? '#f1f5f9' : '#0f172a',
+          backgroundColor: isDark ? '#21262D' : '#FFFFFF',
+          border: isDark ? '1px solid #30363D' : '1px solid #D0D7DE',
+          color: isDark ? '#F0F6FC' : '#1F2328',
+          borderRadius: '8px',
         },
       },
       { dark: isDark },
@@ -200,12 +224,17 @@ function buildThemeExtension(theme: 'dark' | 'light', fontSize: number) {
   ];
 }
 
+function buildIndentExtension(tabSize: 2 | 4) {
+  return [EditorState.tabSize.of(tabSize), indentUnit.of(' '.repeat(tabSize))];
+}
+
 export const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(function CodeEditor(
   {
     value,
     language,
     theme,
     fontSize,
+    tabSize = 2,
     wordWrap,
     errorLine,
     onChange,
@@ -223,6 +252,7 @@ export const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(function
   const languageCompartment = useRef(new Compartment()).current;
   const themeCompartment = useRef(new Compartment()).current;
   const wrapCompartment = useRef(new Compartment()).current;
+  const indentCompartment = useRef(new Compartment()).current;
 
   onChangeRef.current = onChange;
   onRunRef.current = onRun;
@@ -238,7 +268,12 @@ export const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(function
         selection: { anchor: from + text.length },
         scrollIntoView: true,
       });
-      view.focus();
+      if (!view.hasFocus) {
+        view.focus();
+      }
+    },
+    focus() {
+      viewRef.current?.focus();
     },
   }));
 
@@ -296,6 +331,7 @@ export const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(function
         languageCompartment.of(getLanguageExtension(language)),
         themeCompartment.of(buildThemeExtension(theme, fontSize)),
         wrapCompartment.of(wordWrap ? EditorView.lineWrapping : []),
+        indentCompartment.of(buildIndentExtension(tabSize)),
         EditorView.updateListener.of((update) => {
           if (update.docChanged) {
             onChangeRef.current(update.state.doc.toString());
@@ -358,6 +394,15 @@ export const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(function
     });
   }, [wordWrap, wrapCompartment]);
 
+  // Update tab size
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!view) return;
+    view.dispatch({
+      effects: indentCompartment.reconfigure(buildIndentExtension(tabSize)),
+    });
+  }, [tabSize, indentCompartment]);
+
   // Highlight compiler or runtime error line
   useEffect(() => {
     const view = viewRef.current;
@@ -370,7 +415,7 @@ export const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(function
   return (
     <div
       ref={hostRef}
-      className="h-full w-full overflow-hidden bg-white dark:bg-[#0b1120]"
+      className="h-full w-full overflow-hidden bg-[#FFFFFF] dark:bg-[#0D1117]"
       aria-label="Code editor"
     />
   );

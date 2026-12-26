@@ -32,28 +32,28 @@ export function ProUnlockModal({
       role="dialog"
       aria-modal="true"
       aria-labelledby="pro-unlock-title"
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/65 backdrop-blur-[2px]"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center sm:p-4 bg-black/70 backdrop-blur-[2px]"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) {
           onClose();
         }
       }}
     >
-      <div className="w-full max-w-md rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xl overflow-hidden">
-        <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-8 h-8 rounded-lg bg-blue-50 dark:bg-blue-500/15 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
-              <Lock className="w-4 h-4" />
+      <div className="w-full sm:max-w-md rounded-t-2xl sm:rounded-2xl border-t sm:border border-[#D0D7DE] dark:border-[#30363D] bg-[#FFFFFF] dark:bg-[#161B22] shadow-2xl overflow-hidden pb-[env(safe-area-inset-bottom)]">
+        <div className="px-4 py-3 border-b border-[#D0D7DE] dark:border-[#30363D] flex items-center justify-between gap-2">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-xl bg-[#A371F7]/20 text-[#7C3AED] dark:text-[#D2A8FF] flex items-center justify-center shrink-0">
+              <Lock className="w-5 h-5" aria-hidden="true" />
             </div>
             <div className="min-w-0">
               <h2
                 id="pro-unlock-title"
-                className="font-display text-sm font-semibold text-slate-900 dark:text-white truncate"
+                className="font-display text-sm font-bold text-[#1F2328] dark:text-[#F0F6FC] truncate"
               >
                 PocketCode Pro Required
               </h2>
-              <p className="font-mono text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                {languageLabel} ({languageExt}) · One-time lifetime unlock
+              <p className="font-mono text-xs text-[#656D76] dark:text-[#8B949E] truncate">
+                {languageLabel} ({languageExt}) &bull; One-time unlock
               </p>
             </div>
           </div>
@@ -62,55 +62,55 @@ export function ProUnlockModal({
             type="button"
             onClick={onClose}
             aria-label="Close Pro unlock dialog"
-            className="p-1.5 -mr-1 rounded-md text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+            className="min-w-[44px] min-h-[44px] w-[44px] h-[44px] rounded-xl flex items-center justify-center text-[#656D76] dark:text-[#8B949E] hover:text-[#1F2328] dark:hover:text-[#F0F6FC] hover:bg-[#EAEFF5] dark:hover:bg-[#21262D] transition-colors cursor-pointer shrink-0"
           >
-            <X className="w-4 h-4" />
+            <X className="w-5 h-5" />
           </button>
         </div>
 
-        <div className="p-5 space-y-4 text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-          <p>
-            Unlock <strong className="font-semibold text-slate-900 dark:text-slate-100">{languageLabel}</strong>{' '}
-            and every Pro language with a single one-time lifetime unlock—no subscriptions and zero ads.
+        <div className="p-4 space-y-4 text-xs text-[#656D76] dark:text-[#8B949E] leading-relaxed">
+          <p className="text-[#1F2328] dark:text-[#F0F6FC]">
+            Unlock <strong className="font-semibold">{languageLabel}</strong> and every Pro language
+            with a single one-time lifetime unlock—no subscriptions and 100% offline.
           </p>
 
-          <ul className="space-y-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 p-3.5">
-            <li className="flex items-start gap-2">
-              <CheckCircle2 className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0 mt-0.5" />
+          <ul className="space-y-2.5 rounded-xl border border-[#A371F7]/35 bg-[#A371F7]/8 p-3.5">
+            <li className="flex items-start gap-2.5">
+              <CheckCircle2 className="w-4 h-4 text-[#A371F7] shrink-0 mt-0.5" aria-hidden="true" />
               <span>
-                <strong className="font-medium text-slate-900 dark:text-slate-100">
-                  Built-In Pro Languages (Instant):
+                <strong className="font-semibold text-[#1F2328] dark:text-[#F0F6FC]">
+                  Bundled Offline Pro Engines:
                 </strong>{' '}
-                React JSX (.jsx), React TSX (.tsx), and TypeScript (.ts) bundled directly—no download needed.
+                React JSX (.jsx), React TSX (.tsx), and TypeScript (.ts) run instantly with zero downloads.
               </span>
             </li>
-            <li className="flex items-start gap-2">
-              <CheckCircle2 className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0 mt-0.5" />
+            <li className="flex items-start gap-2.5">
+              <CheckCircle2 className="w-4 h-4 text-[#A371F7] shrink-0 mt-0.5" aria-hidden="true" />
               <span>
-                <strong className="font-medium text-slate-900 dark:text-slate-100">
-                  Pro On-Demand Packs:
+                <strong className="font-semibold text-[#1F2328] dark:text-[#F0F6FC]">
+                  Pro WASM Packs:
                 </strong>{' '}
-                Lua (.lua), Perl (.pl), and GNU AWK (.awk) offline runtime packs.
+                Lua 5.4 (.lua), Perl 5 (.pl), and GNU AWK (.awk) SHA-256 verified offline packs.
               </span>
             </li>
           </ul>
         </div>
 
-        <div className="px-5 py-3.5 border-t border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/40 flex items-center justify-end gap-2">
+        <div className="px-4 py-3 border-t border-[#D0D7DE] dark:border-[#30363D] bg-[#F6F8FA] dark:bg-[#0D1117]/60 flex items-center gap-2">
           <button
             type="button"
             onClick={onClose}
-            className="px-3 py-1.5 text-xs font-medium rounded-md border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+            className="flex-1 min-h-[44px] px-4 rounded-xl border border-[#D0D7DE] dark:border-[#30363D] bg-[#FFFFFF] dark:bg-[#21262D] text-[#1F2328] dark:text-[#F0F6FC] text-xs font-semibold hover:bg-[#EAEFF5] dark:hover:bg-[#30363D] transition-colors cursor-pointer"
           >
             Not Now
           </button>
           <button
             type="button"
             onClick={onUnlockPreview}
-            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold rounded-md bg-blue-600 hover:bg-blue-500 text-white transition-colors cursor-pointer"
+            className="flex-1 min-h-[44px] px-4 rounded-xl bg-[#A371F7] hover:bg-[#935AF5] active:scale-[0.98] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-all cursor-pointer"
           >
-            <Sparkles className="w-3.5 h-3.5" />
-            <span>Unlock Pro Lifetime</span>
+            <Sparkles className="w-4 h-4 shrink-0" aria-hidden="true" />
+            <span>Unlock Pro</span>
           </button>
         </div>
       </div>

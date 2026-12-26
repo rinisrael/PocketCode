@@ -11,7 +11,7 @@
       "displaySizeBytes": 7332,
       "extractedBytes": 25664,
       "description": "Offline Python 3 runtime pack with standard library archive",
-      "zipUrl": "/runtimes/python-pack.zip",
+      "zipUrl": "./runtimes/python-pack.zip",
       "zipBytes": 7332,
       "sha256": "07a0f196e14a2dccad3d3287ea729465b591544e88a50dbbebad51835a90a34b",
       "contents": [
@@ -30,7 +30,7 @@
       "displaySizeBytes": 369768,
       "extractedBytes": 752037,
       "description": "Real SQLite 3 WebAssembly database engine (sql.js)",
-      "zipUrl": "/runtimes/sql-pack.zip",
+      "zipUrl": "./runtimes/sql-pack.zip",
       "zipBytes": 369768,
       "sha256": "755ca984d9ed8a0c9faa6529729438cdbffcbec9bd29cd4a5ba2a8af0b924b7e",
       "contents": [
@@ -48,7 +48,7 @@
       "displaySizeBytes": 72815,
       "extractedBytes": 211998,
       "description": "Offline Lua virtual machine (Fengari) with WebAssembly bridge",
-      "zipUrl": "/runtimes/lua-pack.zip",
+      "zipUrl": "./runtimes/lua-pack.zip",
       "zipBytes": 72815,
       "sha256": "5ea900d97a18317a09331f9aed0f527beff6bc65e69fb321adfddd1c1ac910c2",
       "contents": [
@@ -66,7 +66,7 @@
       "displaySizeBytes": 3157,
       "extractedBytes": 9493,
       "description": "Offline Perl 5 text-processing and regex runtime pack",
-      "zipUrl": "/runtimes/perl-pack.zip",
+      "zipUrl": "./runtimes/perl-pack.zip",
       "zipBytes": 3157,
       "sha256": "cfea85cc72e98ce008699a8d7757d20e8ea1adea841fc5293b1964f26690986e",
       "contents": [
@@ -84,7 +84,7 @@
       "displaySizeBytes": 3240,
       "extractedBytes": 9587,
       "description": "Offline GNU AWK pattern scanning and CSV processing pack",
-      "zipUrl": "/runtimes/awk-pack.zip",
+      "zipUrl": "./runtimes/awk-pack.zip",
       "zipBytes": 3240,
       "sha256": "9767be8afd3f4942884c571f3df72ded25dca8a7c43af8b7621cd6754078eb90",
       "contents": [
